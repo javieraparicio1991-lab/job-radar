@@ -29,6 +29,9 @@
       <button class="tab" data-tab="recommendations">
         <span data-i18n="tab_recs">Recomendaciones</span> <span id="badge-recs" class="tab-count">0</span>
       </button>
+      <button class="tab" data-tab="archived">
+        <span data-i18n="tab_archived">Descartadas</span> <span id="badge-archived" class="tab-count">0</span>
+      </button>
       <button class="tab" data-tab="radar">
         <span data-i18n="tab_radar">Rastreo</span> <span id="badge-profiles" class="tab-count">0</span>
       </button>
@@ -50,9 +53,6 @@
           <option value="respondida">Respondida</option>
           <option value="entrevista">Entrevista</option>
           <option value="oferta">Oferta</option>
-          <option value="rechazada">Rechazada</option>
-          <option value="ghosting">Ghosting</option>
-          <option value="descartada">Descartada</option>
         </select>
         <input id="filter-country" type="text" placeholder="País..." class="input-sm" />
       </div>
@@ -71,6 +71,20 @@
         <input id="rec-filter-country" type="text" placeholder="País..." class="input-sm" />
       </div>
       <div id="recommendations-list" class="row-list"></div>
+    </section>
+
+    <!-- TAB 3: DESCARTADAS / ARCHIVO -->
+    <section id="panel-archived" class="tab-panel">
+      <div class="toolbar">
+        <input id="arch-filter-search" type="search" placeholder="Buscar empresa o puesto..." />
+        <select id="arch-filter-status">
+          <option value="">Estado: todos</option>
+          <option value="rechazada">Rechazada</option>
+          <option value="descartada">Descartada</option>
+          <option value="ghosting">Ghosting</option>
+        </select>
+      </div>
+      <div id="archived-list" class="row-list"></div>
     </section>
 
     <!-- TAB 3: RASTREO -->

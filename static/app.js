@@ -4,6 +4,7 @@ const I18N = {
     new_rec: "+ Recomendación",
     tab_apps: "Candidaturas",
     tab_recs: "Recomendaciones",
+    tab_archived: "Descartadas",
     tab_radar: "Rastreo",
     radar_title: "Perfiles de rastreo",
     radar_sub: "Palabras clave, países y plataformas para que tu agente revise ofertas cada día.",
@@ -18,7 +19,8 @@ const I18N = {
     kpi_progress: "en proceso",
     kpi_rate: "respuesta",
     kpi_stale: "sin respuesta +14d",
-    empty_apps: "No hay candidaturas que coincidan.",
+    empty_apps: "No hay candidaturas activas que coincidan.",
+    empty_archived: "No hay candidaturas descartadas o rechazadas.",
     empty_recs: "No hay recomendaciones pendientes en el buzón.",
     empty_profiles: "Aún no hay perfiles de rastreo.",
     today: "hoy",
@@ -71,6 +73,7 @@ const I18N = {
     new_rec: "+ Recommendation",
     tab_apps: "Applications",
     tab_recs: "Recommendations",
+    tab_archived: "Archived",
     tab_radar: "Search Radar",
     radar_title: "Search Profiles",
     radar_sub: "Keywords, target countries, and platforms for your AI agent to scan daily.",
@@ -85,7 +88,8 @@ const I18N = {
     kpi_progress: "in progress",
     kpi_rate: "response rate",
     kpi_stale: "no reply +14d",
-    empty_apps: "No matching applications.",
+    empty_apps: "No active applications match.",
+    empty_archived: "No rejected or discarded applications.",
     empty_recs: "No pending AI recommendations.",
     empty_profiles: "No search profiles configured yet.",
     today: "today",
@@ -146,6 +150,8 @@ function t(key) {
   return I18N[lang][key] ?? key;
 }
 
+const ARCHIVED_STATUSES = new Set(["rechazada", "descartada", "ghosting"]);
+
 function applyStaticTranslations() {
   document.documentElement.lang = lang;
   document.getElementById("btn-lang").textContent = lang === "es" ? "EN" : "ES";
@@ -154,6 +160,7 @@ function applyStaticTranslations() {
     if (I18N[lang][key]) el.textContent = I18N[lang][key];
   });
   document.getElementById("filter-search").placeholder = t("search_ph");
+  document.getElementById("arch-filter-search").placeholder = t("search_ph");
   document.getElementById("filter-country").placeholder = t("country_ph");
   document.getElementById("rec-filter-country").placeholder = t("country_ph");
 }
@@ -208,12 +215,17 @@ async function loadAll() {
 function renderEverything() {
   applyStaticTranslations();
   if (lastStats) renderStats(lastStats);
-  document.getElementById("badge-apps").textContent = allApps.length;
+  const activeApps = allApps.filter((a) => !ARCHIVED_STATUSES.has(a.status));
+  const archivedApps = allApps.filter((a) => ARCHIVED_STATUSES.has(a.status));
+
+  document.getElementById("badge-apps").textContent = activeApps.length;
   document.getElementById("badge-recs").textContent = allRecs.length;
+  document.getElementById("badge-archived").textContent = archivedApps.length;
   document.getElementById("badge-profiles").textContent = allProfiles.length;
 
   renderApplications();
   renderRecommendations();
+  renderArchived();
   renderProfiles();
 
   if (currentDrawerId) {
@@ -244,7 +256,7 @@ function renderRow(item, isRec = false) {
       ? `<span class="tag flag-precaucion">${t("review_short")}</span>`
       : "";
 
-  const sub = [item.company, item.country, item.salary_range].filter(Boolean).join(" · ");
+  const sub = [item.country, item.channel, item.salary_range].filter(Boolean).join(" · ");
   const tierLbl = I18N[lang].tiers[item.tier] || item.tier;
   const statusLbl = I18N[lang].statuses[item.status] || item.status;
   const diagLbl = I18N[lang].diags[item.fit_diagnosis] || item.fit_diagnosis;
@@ -265,8 +277,9 @@ function renderRow(item, isRec = false) {
   return `
     <div class="row-item" onclick="openDrawer(${item.id})">
       <div class="row-main">
+        <div class="row-company">${esc(item.company)}</div>
         <div class="row-title">${esc(item.title)}</div>
-        <div class="row-sub">${esc(sub)}</div>
+        ${sub ? `<div class="row-sub">${esc(sub)}</div>` : ""}
       </div>
       <div class="row-right">${right}</div>
     </div>
@@ -280,6 +293,7 @@ function renderApplications() {
   const country = document.getElementById("filter-country").value.trim().toLowerCase();
 
   const filtered = allApps.filter((a) => {
+    if (ARCHIVED_STATUSES.has(a.status)) return false;
     if (tier && a.tier !== tier) return false;
     if (status && a.status !== status) return false;
     if (country && !(a.country || "").toLowerCase().includes(country)) return false;
@@ -293,6 +307,28 @@ function renderApplications() {
   const el = document.getElementById("applications-list");
   if (!filtered.length) {
     el.innerHTML = `<div class="empty">${t("empty_apps")}</div>`;
+    return;
+  }
+  el.innerHTML = filtered.map((a) => renderRow(a, false)).join("");
+}
+
+function renderArchived() {
+  const q = document.getElementById("arch-filter-search").value.trim().toLowerCase();
+  const status = document.getElementById("arch-filter-status").value;
+
+  const filtered = allApps.filter((a) => {
+    if (!ARCHIVED_STATUSES.has(a.status)) return false;
+    if (status && a.status !== status) return false;
+    if (q) {
+      const hay = `${a.title} ${a.company} ${a.notes} ${a.ai_summary}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const el = document.getElementById("archived-list");
+  if (!filtered.length) {
+    el.innerHTML = `<div class="empty">${t("empty_archived")}</div>`;
     return;
   }
   el.innerHTML = filtered.map((a) => renderRow(a, false)).join("");
@@ -698,6 +734,9 @@ document.querySelectorAll(".tab").forEach((btn) => {
 
 ["filter-search", "filter-tier", "filter-status", "filter-country"].forEach((id) => {
   document.getElementById(id).addEventListener("input", renderApplications);
+});
+["arch-filter-search", "arch-filter-status"].forEach((id) => {
+  document.getElementById(id).addEventListener("input", renderArchived);
 });
 ["rec-filter-tier", "rec-filter-country"].forEach((id) => {
   document.getElementById(id).addEventListener("input", renderRecommendations);
