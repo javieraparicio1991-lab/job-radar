@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Job Radar</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1>Job Radar</h1>
+        <div id="kpi-strip" class="kpi-strip"></div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-lang" class="btn btn-ghost" title="Switch language">EN</button>
+        <button id="btn-new-app" class="btn btn-primary" data-i18n="new_app">+ Candidatura</button>
+        <button id="btn-new-rec" class="btn btn-ghost" data-i18n="new_rec">+ Recomendación</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="tabs">
+      <button class="tab active" data-tab="applications">
+        <span data-i18n="tab_apps">Candidaturas</span> <span id="badge-apps" class="tab-count">0</span>
+      </button>
+      <button class="tab" data-tab="recommendations">
+        <span data-i18n="tab_recs">Recomendaciones</span> <span id="badge-recs" class="tab-count">0</span>
+      </button>
+      <button class="tab" data-tab="radar">
+        <span data-i18n="tab_radar">Rastreo</span> <span id="badge-profiles" class="tab-count">0</span>
+      </button>
+    </nav>
+
+    <!-- TAB 1: CANDIDATURAS -->
+    <section id="panel-applications" class="tab-panel active">
+      <div class="toolbar">
+        <input id="filter-search" type="search" placeholder="Buscar puesto o empresa..." />
+        <select id="filter-tier">
+          <option value="">Nivel: todos</option>
+          <option value="ambicioso">Nivel 1 · Ambicioso</option>
+          <option value="intermedio">Nivel 2 · Intermedio</option>
+          <option value="puente">Nivel 3 · Puente</option>
+        </select>
+        <select id="filter-status">
+          <option value="">Estado: todos</option>
+          <option value="pendiente">Pendiente</option>
+          <option value="respondida">Respondida</option>
+          <option value="entrevista">Entrevista</option>
+          <option value="oferta">Oferta</option>
+          <option value="rechazada">Rechazada</option>
+          <option value="ghosting">Ghosting</option>
+          <option value="descartada">Descartada</option>
+        </select>
+        <input id="filter-country" type="text" placeholder="País..." class="input-sm" />
+      </div>
+      <div id="applications-list" class="row-list"></div>
+    </section>
+
+    <!-- TAB 2: RECOMENDACIONES -->
+    <section id="panel-recommendations" class="tab-panel">
+      <div class="toolbar">
+        <select id="rec-filter-tier">
+          <option value="">Nivel: todos</option>
+          <option value="ambicioso">Nivel 1 · Ambicioso</option>
+          <option value="intermedio">Nivel 2 · Intermedio</option>
+          <option value="puente">Nivel 3 · Puente</option>
+        </select>
+        <input id="rec-filter-country" type="text" placeholder="País..." class="input-sm" />
+      </div>
+      <div id="recommendations-list" class="row-list"></div>
+    </section>
+
+    <!-- TAB 3: RASTREO -->
+    <section id="panel-radar" class="tab-panel">
+      <div class="section-head">
+        <div>
+          <h2 data-i18n="radar_title">Perfiles de rastreo</h2>
+          <p class="muted" data-i18n="radar_sub">Palabras clave, países y plataformas para que tu agente revise ofertas cada día.</p>
+        </div>
+        <button id="btn-new-profile" class="btn btn-primary" data-i18n="new_profile">+ Nuevo perfil</button>
+      </div>
+      <div id="profiles-list" class="row-list"></div>
+
+      <details class="prompt-details">
+        <summary data-i18n="prompt_summary">Ver prompt diario para Gemini / Claude</summary>
+        <div class="prompt-inner">
+          <pre id="daily-prompt"></pre>
+          <button id="btn-copy-prompt" class="btn btn-ghost btn-sm" data-i18n="copy_prompt">Copiar prompt</button>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <!-- PANEL LATERAL DE DETALLE (DRAWER) -->
+  <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+  <aside id="detail-drawer" class="drawer hidden" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <div id="drawer-tier" class="drawer-eyebrow"></div>
+        <h2 id="drawer-title"></h2>
+        <p id="drawer-subtitle" class="muted"></p>
+      </div>
+      <button type="button" id="close-drawer" class="icon-btn" title="Cerrar">✕</button>
+    </div>
+
+    <div id="drawer-body" class="drawer-body"></div>
+
+    <div id="drawer-footer" class="drawer-footer"></div>
+  </aside>
+
+  <!-- MODAL: CREAR / EDITAR OPORTUNIDAD -->
+  <dialog id="modal-opp" class="modal">
+    <form id="form-opp" method="dialog">
+      <div class="modal-header">
+        <h2 id="modal-opp-title">Nueva candidatura</h2>
+        <button type="button" class="icon-btn" id="close-modal-opp">✕</button>
+      </div>
+
+      <div class="scrape-row">
+        <input id="opp-url" name="url" type="url" placeholder="URL de la oferta (opcional)" />
+        <button type="button" id="btn-scrape" class="btn btn-ghost">Extraer</button>
+      </div>
+      <p id="scrape-status" class="muted small"></p>
+
+      <input type="hidden" id="opp-id" />
+
+      <div class="form-grid">
+        <label>
+          Puesto *
+          <input id="opp-title" name="title" required placeholder="Ej. Senior Product Manager" />
+        </label>
+        <label>
+          Empresa *
+          <input id="opp-company" name="company" required placeholder="Ej. Helvetia Digital" />
+        </label>
+        <label>
+          País
+          <input id="opp-country" name="country" placeholder="Suiza, Alemania, Irlanda..." />
+        </label>
+        <label>
+          Canal
+          <input id="opp-channel" name="channel" value="LinkedIn" />
+        </label>
+        <label>
+          Nivel
+          <select id="opp-tier" name="tier">
+            <option value="ambicioso">Nivel 1 · Ambicioso</option>
+            <option value="intermedio" selected>Nivel 2 · Intermedio</option>
+            <option value="puente">Nivel 3 · Puente</option>
+          </select>
+        </label>
+        <label>
+          Estado
+          <select id="opp-status" name="status">
+            <option value="pendiente">Pendiente</option>
+            <option value="respondida">Respondida</option>
+            <option value="entrevista">Entrevista</option>
+            <option value="oferta">Oferta</option>
+            <option value="rechazada">Rechazada</option>
+            <option value="ghosting">Ghosting</option>
+            <option value="descartada">Descartada</option>
+            <option value="recomendada">Recomendación IA</option>
+          </select>
+        </label>
+        <label>
+          Salario
+          <input id="opp-salary" name="salary_range" placeholder="Ej. 110k–130k CHF" />
+        </label>
+        <label>
+          Fecha de envío
+          <input id="opp-applied" name="applied_at" type="date" />
+        </label>
+        <label>
+          Último email / contacto
+          <input id="opp-last-contact" name="last_contact_at" type="date" />
+        </label>
+        <label>
+          Interés (1–5)
+          <input id="opp-interest" name="interest_score" type="number" min="1" max="5" value="4" />
+        </label>
+        <label>
+          Empresa (1–5)
+          <input id="opp-company-score" name="company_score" type="number" min="1" max="5" value="4" />
+        </label>
+        <label>
+          Fiabilidad empresa
+          <select id="opp-company-flag" name="company_flag">
+            <option value="fiable">Fiable</option>
+            <option value="precaucion">Precaución</option>
+            <option value="fantasma">Posible fantasma</option>
+          </select>
+        </label>
+        <label>
+          Encaje (1–5)
+          <input id="opp-fit-score" name="fit_score" type="number" min="1" max="5" value="4" />
+        </label>
+        <label>
+          Diagnóstico de encaje
+          <select id="opp-fit-diagnosis" name="fit_diagnosis">
+            <option value="buen_encaje">Buen encaje</option>
+            <option value="stretch">Ambicioso / Stretch</option>
+            <option value="sobrecualificado">Sobrecualificado</option>
+            <option value="faltan_requisitos">Faltan requisitos</option>
+          </select>
+        </label>
+      </div>
+
+      <label class="full-width">
+        Análisis IA
+        <textarea id="opp-ai-summary" name="ai_summary" rows="3" placeholder="Qué encaja, qué falta, señales de alerta..."></textarea>
+      </label>
+
+      <label class="full-width">
+        Notas personales
+        <textarea id="opp-notes" name="notes" rows="2" placeholder="CV enviado, contacto, comentarios..."></textarea>
+      </label>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="cancel-modal-opp">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: PERFIL DE RASTREO -->
+  <dialog id="modal-profile" class="modal">
+    <form id="form-profile" method="dialog">
+      <div class="modal-header">
+        <h2>Nuevo perfil de rastreo</h2>
+        <button type="button" class="icon-btn" id="close-modal-profile">✕</button>
+      </div>
+      <div class="form-grid">
+        <label>
+          Nombre *
+          <input id="prof-name" required placeholder="Ej. Objetivo DACH &amp; Nórdicos" />
+        </label>
+        <label>
+          Nivel
+          <select id="prof-tier">
+            <option value="ambicioso">Nivel 1 · Ambicioso</option>
+            <option value="intermedio" selected>Nivel 2 · Intermedio</option>
+            <option value="puente">Nivel 3 · Puente</option>
+          </select>
+        </label>
+        <label class="full-width">
+          Palabras clave
+          <input id="prof-keywords" placeholder="Ej. Product Manager, Operations, Analyst" />
+        </label>
+        <label class="full-width">
+          Países
+          <input id="prof-countries" placeholder="Suiza, Alemania, Dinamarca, Noruega, Finlandia, Irlanda" />
+        </label>
+        <label class="full-width">
+          Plataformas
+          <input id="prof-platforms" value="LinkedIn, Jobs.ch, StepStone, Indeed" />
+        </label>
+        <label class="full-width">
+          Criterios para el agente
+          <textarea id="prof-notes" rows="2" placeholder="Ej. Priorizar inglés, descartar consultoras fantasma..."></textarea>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="cancel-modal-profile">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,706 @@
+const I18N = {
+  es: {
+    new_app: "+ Candidatura",
+    new_rec: "+ Recomendación",
+    tab_apps: "Candidaturas",
+    tab_recs: "Recomendaciones",
+    tab_radar: "Rastreo",
+    radar_title: "Perfiles de rastreo",
+    radar_sub: "Palabras clave, países y plataformas para que tu agente revise ofertas cada día.",
+    new_profile: "+ Nuevo perfil",
+    prompt_summary: "Ver prompt diario para Gemini / Claude",
+    copy_prompt: "Copiar prompt",
+    copied: "Copiado",
+    search_ph: "Buscar puesto o empresa...",
+    country_ph: "País...",
+    kpi_sent: "enviadas",
+    kpi_pending: "pendientes",
+    kpi_progress: "en proceso",
+    kpi_rate: "respuesta",
+    kpi_stale: "sin respuesta +14d",
+    empty_apps: "No hay candidaturas que coincidan.",
+    empty_recs: "No hay recomendaciones pendientes en el buzón.",
+    empty_profiles: "Aún no hay perfiles de rastreo.",
+    today: "hoy",
+    days_ago: (d) => (d === 0 ? "Hoy" : `Hace ${d} día${d === 1 ? "" : "s"}`),
+    promote_btn: "Pasar a candidaturas enviadas",
+    touch_btn: "Marcar contacto hoy",
+    open_offer: "Abrir oferta ↗",
+    sec_ratings: "Valoraciones",
+    sec_details: "Detalles",
+    sec_ai: "Análisis IA",
+    sec_notes: "Notas personales",
+    lbl_interest: "Interés",
+    lbl_company: "Empresa",
+    lbl_fit: "Encaje",
+    lbl_salary: "Salario",
+    lbl_last_contact: "Último contacto",
+    lbl_applied: "Fecha de envío",
+    lbl_last_email: "Último email",
+    unspecified: "Sin especificar",
+    edit: "Editar",
+    delete: "Eliminar",
+    discard: "Descartar",
+    pause: "Pausar",
+    activate: "Activar",
+    confirm_delete: "¿Eliminar este registro?",
+    confirm_delete_profile: "¿Eliminar este perfil?",
+    ghost_short: "Fantasma",
+    review_short: "Revisar",
+    tiers: { ambicioso: "Ambicioso", intermedio: "Intermedio", puente: "Puente" },
+    statuses: {
+      recomendada: "Recomendada",
+      pendiente: "Pendiente",
+      respondida: "Respondida",
+      entrevista: "Entrevista",
+      oferta: "Oferta",
+      rechazada: "Rechazada",
+      ghosting: "Ghosting",
+      descartada: "Descartada",
+    },
+    flags: { fiable: "Fiable", precaucion: "Precaución", fantasma: "Posible fantasma" },
+    diags: {
+      buen_encaje: "Buen encaje",
+      stretch: "Stretch",
+      sobrecualificado: "Sobrecualificado",
+      faltan_requisitos: "Faltan requisitos",
+    },
+  },
+  en: {
+    new_app: "+ Application",
+    new_rec: "+ Recommendation",
+    tab_apps: "Applications",
+    tab_recs: "Recommendations",
+    tab_radar: "Search Radar",
+    radar_title: "Search Profiles",
+    radar_sub: "Keywords, target countries, and platforms for your AI agent to scan daily.",
+    new_profile: "+ New profile",
+    prompt_summary: "View daily prompt for Gemini / Claude",
+    copy_prompt: "Copy prompt",
+    copied: "Copied",
+    search_ph: "Search role or company...",
+    country_ph: "Country...",
+    kpi_sent: "sent",
+    kpi_pending: "pending",
+    kpi_progress: "in progress",
+    kpi_rate: "response rate",
+    kpi_stale: "no reply +14d",
+    empty_apps: "No matching applications.",
+    empty_recs: "No pending AI recommendations.",
+    empty_profiles: "No search profiles configured yet.",
+    today: "today",
+    days_ago: (d) => (d === 0 ? "Today" : `${d} day${d === 1 ? "" : "s"} ago`),
+    promote_btn: "Move to sent applications",
+    touch_btn: "Mark contact today",
+    open_offer: "Open listing ↗",
+    sec_ratings: "Ratings",
+    sec_details: "Details",
+    sec_ai: "AI Analysis",
+    sec_notes: "Personal Notes",
+    lbl_interest: "Interest",
+    lbl_company: "Company",
+    lbl_fit: "Fit",
+    lbl_salary: "Salary",
+    lbl_last_contact: "Last contact",
+    lbl_applied: "Applied date",
+    lbl_last_email: "Last email",
+    unspecified: "Unspecified",
+    edit: "Edit",
+    delete: "Delete",
+    discard: "Discard",
+    pause: "Pause",
+    activate: "Activate",
+    confirm_delete: "Delete this entry?",
+    confirm_delete_profile: "Delete this search profile?",
+    ghost_short: "Ghost",
+    review_short: "Review",
+    tiers: { ambicioso: "Stretch", intermedio: "Target", puente: "Bridge" },
+    statuses: {
+      recomendada: "Recommended",
+      pendiente: "Pending",
+      respondida: "Replied",
+      entrevista: "Interview",
+      oferta: "Offer",
+      rechazada: "Rejected",
+      ghosting: "Ghosted",
+      descartada: "Discarded",
+    },
+    flags: { fiable: "Trusted", precaucion: "Caution", fantasma: "Possible ghost" },
+    diags: {
+      buen_encaje: "Strong fit",
+      stretch: "Stretch",
+      sobrecualificado: "Overqualified",
+      faltan_requisitos: "Missing skills",
+    },
+  },
+};
+
+let lang = localStorage.getItem("job_radar_lang") || "es";
+let allApps = [];
+let allRecs = [];
+let allProfiles = [];
+let lastStats = null;
+let currentDrawerId = null;
+
+function t(key) {
+  return I18N[lang][key] ?? key;
+}
+
+function applyStaticTranslations() {
+  document.documentElement.lang = lang;
+  document.getElementById("btn-lang").textContent = lang === "es" ? "EN" : "ES";
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.dataset.i18n;
+    if (I18N[lang][key]) el.textContent = I18N[lang][key];
+  });
+  document.getElementById("filter-search").placeholder = t("search_ph");
+  document.getElementById("filter-country").placeholder = t("country_ph");
+  document.getElementById("rec-filter-country").placeholder = t("country_ph");
+}
+
+function esc(str) {
+  return String(str ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function waitLabel(item) {
+  const days = item.days_since_contact;
+  if (days === null || days === undefined) return "";
+  let cls = "wait-text";
+  if (item.status === "pendiente") {
+    if (days >= 14) cls += " wait-danger";
+    else if (days >= 7) cls += " wait-warn";
+  }
+  return `<span class="${cls}">${days === 0 ? t("today") : days + "d"}</span>`;
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    ...options,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "Request error");
+  }
+  return res.json();
+}
+
+async function loadAll() {
+  const [stats, apps, recs, profiles] = await Promise.all([
+    api("/api/stats"),
+    api("/api/opportunities?view=applications"),
+    api("/api/opportunities?view=recommendations"),
+    api("/api/search-profiles"),
+  ]);
+
+  lastStats = stats;
+  allApps = apps;
+  allRecs = recs;
+  allProfiles = profiles;
+
+  renderEverything();
+}
+
+function renderEverything() {
+  applyStaticTranslations();
+  if (lastStats) renderStats(lastStats);
+  document.getElementById("badge-apps").textContent = allApps.length;
+  document.getElementById("badge-recs").textContent = allRecs.length;
+  document.getElementById("badge-profiles").textContent = allProfiles.length;
+
+  renderApplications();
+  renderRecommendations();
+  renderProfiles();
+
+  if (currentDrawerId) {
+    const updated = [...allApps, ...allRecs].find((x) => x.id === currentDrawerId);
+    if (updated) renderDrawer(updated);
+    else closeDrawer();
+  }
+}
+
+function renderStats(s) {
+  const parts = [
+    `<span><strong>${s.total_applications}</strong> ${t("kpi_sent")}</span>`,
+    `<span><strong>${s.pending}</strong> ${t("kpi_pending")}</span>`,
+    `<span><strong>${s.in_progress}</strong> ${t("kpi_progress")}</span>`,
+    `<span><strong>${s.response_rate_pct}%</strong> ${t("kpi_rate")}</span>`,
+  ];
+  if (s.stale_pending_14d > 0) {
+    parts.push(`<span class="kpi-warn">${s.stale_pending_14d} ${t("kpi_stale")}</span>`);
+  }
+  document.getElementById("kpi-strip").innerHTML = parts.join(" · ");
+}
+
+function renderRow(item, isRec = false) {
+  const ghostAlert =
+    item.company_flag === "fantasma"
+      ? `<span class="tag flag-fantasma">${t("ghost_short")}</span>`
+      : item.company_flag === "precaucion"
+      ? `<span class="tag flag-precaucion">${t("review_short")}</span>`
+      : "";
+
+  const sub = [item.company, item.country, item.salary_range].filter(Boolean).join(" · ");
+  const tierLbl = I18N[lang].tiers[item.tier] || item.tier;
+  const statusLbl = I18N[lang].statuses[item.status] || item.status;
+  const diagLbl = I18N[lang].diags[item.fit_diagnosis] || item.fit_diagnosis;
+
+  const right = isRec
+    ? `
+      ${ghostAlert}
+      <span class="tag tier-${esc(item.tier)}">${esc(tierLbl)}</span>
+      <span class="tag status-recomendada">${esc(diagLbl)}</span>
+    `
+    : `
+      ${ghostAlert}
+      <span class="tag tier-${esc(item.tier)}">${esc(tierLbl)}</span>
+      <span class="tag status-${esc(item.status)}">${esc(statusLbl)}</span>
+      ${waitLabel(item)}
+    `;
+
+  return `
+    <div class="row-item" onclick="openDrawer(${item.id})">
+      <div class="row-main">
+        <div class="row-title">${esc(item.title)}</div>
+        <div class="row-sub">${esc(sub)}</div>
+      </div>
+      <div class="row-right">${right}</div>
+    </div>
+  `;
+}
+
+function renderApplications() {
+  const q = document.getElementById("filter-search").value.trim().toLowerCase();
+  const tier = document.getElementById("filter-tier").value;
+  const status = document.getElementById("filter-status").value;
+  const country = document.getElementById("filter-country").value.trim().toLowerCase();
+
+  const filtered = allApps.filter((a) => {
+    if (tier && a.tier !== tier) return false;
+    if (status && a.status !== status) return false;
+    if (country && !(a.country || "").toLowerCase().includes(country)) return false;
+    if (q) {
+      const hay = `${a.title} ${a.company} ${a.notes} ${a.ai_summary}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const el = document.getElementById("applications-list");
+  if (!filtered.length) {
+    el.innerHTML = `<div class="empty">${t("empty_apps")}</div>`;
+    return;
+  }
+  el.innerHTML = filtered.map((a) => renderRow(a, false)).join("");
+}
+
+function renderRecommendations() {
+  const tier = document.getElementById("rec-filter-tier").value;
+  const country = document.getElementById("rec-filter-country").value.trim().toLowerCase();
+
+  const filtered = allRecs.filter((r) => {
+    if (tier && r.tier !== tier) return false;
+    if (country && !(r.country || "").toLowerCase().includes(country)) return false;
+    return true;
+  });
+
+  const el = document.getElementById("recommendations-list");
+  if (!filtered.length) {
+    el.innerHTML = `<div class="empty">${t("empty_recs")}</div>`;
+    return;
+  }
+  el.innerHTML = filtered.map((r) => renderRow(r, true)).join("");
+}
+
+function renderProfiles() {
+  const el = document.getElementById("profiles-list");
+  if (!allProfiles.length) {
+    el.innerHTML = `<div class="empty">${t("empty_profiles")}</div>`;
+  } else {
+    el.innerHTML = allProfiles
+      .map(
+        (p) => `
+      <div class="row-item" style="cursor:default">
+        <div class="row-main">
+          <div class="row-title">
+            ${esc(p.name)}
+            <span class="tag tier-${esc(p.tier)}">${esc(I18N[lang].tiers[p.tier] || p.tier)}</span>
+          </div>
+          <div class="row-sub">
+            ${esc(p.keywords || "—")} · ${esc(p.countries || "—")} · ${esc(p.platforms || "")}
+          </div>
+        </div>
+        <div class="row-right">
+          <button class="btn btn-ghost btn-sm" onclick="toggleProfile(${p.id}, ${!p.active})">
+            ${p.active ? t("pause") : t("activate")}
+          </button>
+          <button class="btn btn-danger btn-sm" onclick="removeProfile(${p.id})">${t("delete")}</button>
+        </div>
+      </div>
+    `
+      )
+      .join("");
+  }
+
+  const active = allProfiles.filter((p) => p.active);
+  const lines = active.map(
+    (p) =>
+      `- [${I18N[lang].tiers[p.tier] || p.tier}] ${p.name}: "${p.keywords}" (${p.countries} / ${p.platforms}). ${p.notes || ""}`
+  );
+  document.getElementById("daily-prompt").textContent =
+    lang === "es"
+      ? `Lee mi perfil local (mi_perfil.md) y mis perfiles de rastreo en Job Radar.
+Busca ofertas recientes en estos 3 niveles:
+${lines.length ? lines.join("\n") : "- (Añade tus perfiles de rastreo)"}
+
+Guarda las interesantes con guardar_recomendacion indicando:
+1. Nivel (ambicioso / intermedio / puente) y salario estimado.
+2. Fiabilidad de empresa (fiable / precaucion / fantasma).
+3. Diagnóstico de encaje (buen_encaje / stretch / sobrecualificado / faltan_requisitos) y qué me falta o si estoy sobrecualificado.`
+      : `Read my local profile (mi_perfil.md) and active search profiles in Job Radar.
+Scan recent openings across these 3 tiers:
+${lines.length ? lines.join("\n") : "- (Add your search profiles)"}
+
+Save strong matches via guardar_recomendacion including:
+1. Tier (ambicioso / intermedio / puente) and estimated salary.
+2. Company reliability flag (fiable / precaucion / fantasma).
+3. Fit diagnosis (buen_encaje / stretch / sobrecualificado / faltan_requisitos) explaining missing skills or overqualification.`;
+}
+
+/* --- DETAIL DRAWER --- */
+window.openDrawer = (id) => {
+  const item = [...allApps, ...allRecs].find((x) => x.id === id);
+  if (!item) return;
+  currentDrawerId = id;
+  renderDrawer(item);
+  document.getElementById("drawer-backdrop").classList.remove("hidden");
+  document.getElementById("detail-drawer").classList.remove("hidden");
+};
+
+function closeDrawer() {
+  currentDrawerId = null;
+  document.getElementById("drawer-backdrop").classList.add("hidden");
+  document.getElementById("detail-drawer").classList.add("hidden");
+}
+
+function renderDrawer(item) {
+  const isRec = item.status === "recomendada";
+
+  document.getElementById("drawer-tier").innerHTML = `
+    <span class="tag tier-${esc(item.tier)}">${esc(I18N[lang].tiers[item.tier] || item.tier)}</span>
+    <span class="tag status-${esc(item.status)}">${esc(I18N[lang].statuses[item.status] || item.status)}</span>
+  `;
+  document.getElementById("drawer-title").textContent = item.title;
+  document.getElementById("drawer-subtitle").textContent = [
+    item.company,
+    item.country,
+    item.channel,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const statusControls = isRec
+    ? `<button class="btn btn-primary" onclick="promoteRec(${item.id})">${t("promote_btn")}</button>`
+    : `
+      <select class="btn btn-ghost" onchange="quickStatus(${item.id}, this.value)">
+        ${["pendiente", "respondida", "entrevista", "oferta", "rechazada", "ghosting", "descartada"]
+          .map(
+            (st) =>
+              `<option value="${st}" ${item.status === st ? "selected" : ""}>${I18N[lang].statuses[st]}</option>`
+          )
+          .join("")}
+      </select>
+      <button class="btn btn-ghost" onclick="touchContact(${item.id})">${t("touch_btn")}</button>
+    `;
+
+  const urlLink = item.url
+    ? `<a class="btn btn-ghost btn-sm" href="${esc(item.url)}" target="_blank" rel="noopener">${t("open_offer")}</a>`
+    : "";
+
+  const daysTxt =
+    item.days_since_contact !== null && item.days_since_contact !== undefined
+      ? I18N[lang].days_ago(item.days_since_contact)
+      : "—";
+
+  document.getElementById("drawer-body").innerHTML = `
+    <div class="drawer-controls">
+      ${statusControls}
+      ${urlLink}
+    </div>
+
+    <div>
+      <div class="drawer-section-title">${t("sec_ratings")}</div>
+      <div class="metrics-3">
+        <div class="metric-box">
+          <div class="label">${t("lbl_interest")}</div>
+          <div class="val">${item.interest_score} / 5</div>
+        </div>
+        <div class="metric-box">
+          <div class="label">${t("lbl_company")}</div>
+          <div class="val">${item.company_score} / 5</div>
+          <div class="sub"><span class="tag flag-${esc(item.company_flag)}">${esc(I18N[lang].flags[item.company_flag] || item.company_flag)}</span></div>
+        </div>
+        <div class="metric-box">
+          <div class="label">${t("lbl_fit")}</div>
+          <div class="val">${item.fit_score} / 5</div>
+          <div class="sub">${esc(I18N[lang].diags[item.fit_diagnosis] || item.fit_diagnosis)}</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="drawer-section-title">${t("sec_details")}</div>
+      <div class="meta-grid">
+        <div><span>${t("lbl_salary")}</span>${esc(item.salary_range || t("unspecified"))}</div>
+        <div><span>${t("lbl_last_contact")}</span>${daysTxt}</div>
+        <div><span>${t("lbl_applied")}</span>${esc(item.applied_at || "—")}</div>
+        <div><span>${t("lbl_last_email")}</span>${esc(item.last_contact_at || "—")}</div>
+      </div>
+    </div>
+
+    ${
+      item.ai_summary
+        ? `<div>
+            <div class="drawer-section-title">${t("sec_ai")}</div>
+            <div class="info-block">${esc(item.ai_summary)}</div>
+          </div>`
+        : ""
+    }
+
+    ${
+      item.notes
+        ? `<div>
+            <div class="drawer-section-title">${t("sec_notes")}</div>
+            <div class="info-block">${esc(item.notes)}</div>
+          </div>`
+        : ""
+    }
+  `;
+
+  document.getElementById("drawer-footer").innerHTML = `
+    <button class="btn btn-ghost" onclick="openEdit(${item.id})">${t("edit")}</button>
+    <button class="btn btn-danger" onclick="removeOpp(${item.id})">${isRec ? t("discard") : t("delete")}</button>
+  `;
+}
+
+document.getElementById("btn-lang").addEventListener("click", () => {
+  lang = lang === "es" ? "en" : "es";
+  localStorage.setItem("job_radar_lang", lang);
+  renderEverything();
+});
+
+document.getElementById("close-drawer").addEventListener("click", closeDrawer);
+document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeDrawer();
+});
+
+/* --- ACTIONS --- */
+window.quickStatus = async (id, status) => {
+  const today = new Date().toISOString().slice(0, 10);
+  await api(`/api/opportunities/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status, last_contact_at: today }),
+  });
+  await loadAll();
+};
+
+window.touchContact = async (id) => {
+  const today = new Date().toISOString().slice(0, 10);
+  await api(`/api/opportunities/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ last_contact_at: today }),
+  });
+  await loadAll();
+};
+
+window.promoteRec = async (id) => {
+  const today = new Date().toISOString().slice(0, 10);
+  await api(`/api/opportunities/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status: "pendiente", applied_at: today, last_contact_at: today }),
+  });
+  await loadAll();
+};
+
+window.removeOpp = async (id) => {
+  if (!confirm(t("confirm_delete"))) return;
+  await api(`/api/opportunities/${id}`, { method: "DELETE" });
+  closeDrawer();
+  await loadAll();
+};
+
+window.toggleProfile = async (id, active) => {
+  await api(`/api/search-profiles/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ active }),
+  });
+  await loadAll();
+};
+
+window.removeProfile = async (id) => {
+  if (!confirm(t("confirm_delete_profile"))) return;
+  await api(`/api/search-profiles/${id}`, { method: "DELETE" });
+  await loadAll();
+};
+
+/* --- MODALS --- */
+const modalOpp = document.getElementById("modal-opp");
+const formOpp = document.getElementById("form-opp");
+
+function openNewOpp(defaultStatus = "pendiente") {
+  formOpp.reset();
+  document.getElementById("opp-id").value = "";
+  document.getElementById("opp-status").value = defaultStatus;
+  document.getElementById("scrape-status").textContent = "";
+  const today = new Date().toISOString().slice(0, 10);
+  document.getElementById("opp-applied").value = defaultStatus === "recomendada" ? "" : today;
+  document.getElementById("opp-last-contact").value = defaultStatus === "recomendada" ? "" : today;
+  document.getElementById("modal-opp-title").textContent =
+    defaultStatus === "recomendada" ? t("new_rec") : t("new_app");
+  modalOpp.showModal();
+}
+
+window.openEdit = (id) => {
+  const item = [...allApps, ...allRecs].find((x) => x.id === id);
+  if (!item) return;
+  document.getElementById("opp-id").value = item.id;
+  document.getElementById("opp-url").value = item.url || "";
+  document.getElementById("opp-title").value = item.title || "";
+  document.getElementById("opp-company").value = item.company || "";
+  document.getElementById("opp-country").value = item.country || "";
+  document.getElementById("opp-channel").value = item.channel || "";
+  document.getElementById("opp-tier").value = item.tier || "intermedio";
+  document.getElementById("opp-status").value = item.status || "pendiente";
+  document.getElementById("opp-salary").value = item.salary_range || "";
+  document.getElementById("opp-applied").value = item.applied_at || "";
+  document.getElementById("opp-last-contact").value = item.last_contact_at || "";
+  document.getElementById("opp-interest").value = item.interest_score || 3;
+  document.getElementById("opp-company-score").value = item.company_score || 3;
+  document.getElementById("opp-company-flag").value = item.company_flag || "fiable";
+  document.getElementById("opp-fit-score").value = item.fit_score || 3;
+  document.getElementById("opp-fit-diagnosis").value = item.fit_diagnosis || "buen_encaje";
+  document.getElementById("opp-ai-summary").value = item.ai_summary || "";
+  document.getElementById("opp-notes").value = item.notes || "";
+  document.getElementById("scrape-status").textContent = "";
+  document.getElementById("modal-opp-title").textContent = t("edit");
+  modalOpp.showModal();
+};
+
+document.getElementById("btn-new-app").addEventListener("click", () => openNewOpp("pendiente"));
+document.getElementById("btn-new-rec").addEventListener("click", () => openNewOpp("recomendada"));
+document.getElementById("close-modal-opp").addEventListener("click", () => modalOpp.close());
+document.getElementById("cancel-modal-opp").addEventListener("click", () => modalOpp.close());
+
+document.getElementById("btn-scrape").addEventListener("click", async () => {
+  const url = document.getElementById("opp-url").value.trim();
+  const statusEl = document.getElementById("scrape-status");
+  if (!url) {
+    statusEl.textContent = lang === "es" ? "Pega primero una URL." : "Paste a URL first.";
+    return;
+  }
+  statusEl.textContent = lang === "es" ? "Extrayendo..." : "Extracting...";
+  try {
+    const data = await api("/api/scrape", { method: "POST", body: JSON.stringify({ url }) });
+    if (data.title && !document.getElementById("opp-title").value) {
+      document.getElementById("opp-title").value = data.title;
+    }
+    if (data.company && !document.getElementById("opp-company").value) {
+      document.getElementById("opp-company").value = data.company;
+    }
+    if (data.country && !document.getElementById("opp-country").value) {
+      document.getElementById("opp-country").value = data.country;
+    }
+    if (data.channel) document.getElementById("opp-channel").value = data.channel;
+    statusEl.textContent = lang === "es" ? "Datos extraídos." : "Extracted.";
+  } catch (err) {
+    statusEl.textContent = err.message;
+  }
+});
+
+formOpp.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("opp-id").value;
+  const payload = {
+    url: document.getElementById("opp-url").value,
+    title: document.getElementById("opp-title").value,
+    company: document.getElementById("opp-company").value,
+    country: document.getElementById("opp-country").value,
+    channel: document.getElementById("opp-channel").value,
+    tier: document.getElementById("opp-tier").value,
+    status: document.getElementById("opp-status").value,
+    salary_range: document.getElementById("opp-salary").value,
+    applied_at: document.getElementById("opp-applied").value,
+    last_contact_at: document.getElementById("opp-last-contact").value,
+    interest_score: Number(document.getElementById("opp-interest").value),
+    company_score: Number(document.getElementById("opp-company-score").value),
+    company_flag: document.getElementById("opp-company-flag").value,
+    fit_score: Number(document.getElementById("opp-fit-score").value),
+    fit_diagnosis: document.getElementById("opp-fit-diagnosis").value,
+    ai_summary: document.getElementById("opp-ai-summary").value,
+    notes: document.getElementById("opp-notes").value,
+  };
+
+  if (id) {
+    await api(`/api/opportunities/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
+  } else {
+    await api("/api/opportunities", { method: "POST", body: JSON.stringify(payload) });
+  }
+  modalOpp.close();
+  await loadAll();
+});
+
+const modalProfile = document.getElementById("modal-profile");
+document.getElementById("btn-new-profile").addEventListener("click", () => {
+  document.getElementById("form-profile").reset();
+  modalProfile.showModal();
+});
+document.getElementById("close-modal-profile").addEventListener("click", () => modalProfile.close());
+document.getElementById("cancel-modal-profile").addEventListener("click", () => modalProfile.close());
+
+document.getElementById("form-profile").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await api("/api/search-profiles", {
+    method: "POST",
+    body: JSON.stringify({
+      name: document.getElementById("prof-name").value,
+      tier: document.getElementById("prof-tier").value,
+      keywords: document.getElementById("prof-keywords").value,
+      countries: document.getElementById("prof-countries").value,
+      platforms: document.getElementById("prof-platforms").value,
+      notes: document.getElementById("prof-notes").value,
+    }),
+  });
+  modalProfile.close();
+  await loadAll();
+});
+
+document.getElementById("btn-copy-prompt").addEventListener("click", async () => {
+  const txt = document.getElementById("daily-prompt").textContent;
+  await navigator.clipboard.writeText(txt);
+  const btn = document.getElementById("btn-copy-prompt");
+  btn.textContent = t("copied");
+  setTimeout(() => (btn.textContent = t("copy_prompt")), 1500);
+});
+
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(`panel-${btn.dataset.tab}`).classList.add("active");
+  });
+});
+
+["filter-search", "filter-tier", "filter-status", "filter-country"].forEach((id) => {
+  document.getElementById(id).addEventListener("input", renderApplications);
+});
+["rec-filter-tier", "rec-filter-country"].forEach((id) => {
+  document.getElementById(id).addEventListener("input", renderRecommendations);
+});
+
+loadAll().catch(console.error);

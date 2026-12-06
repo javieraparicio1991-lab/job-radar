@@ -1,0 +1,20 @@
+# Entorno Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Datos personales y base de datos local (NO subir a GitHub)
+data/
+*.db
+*.sqlite
+*.sqlite3
+mi_perfil.md
+.env
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
