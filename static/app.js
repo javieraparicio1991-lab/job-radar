@@ -1,7 +1,15 @@
 const I18N = {
   es: {
+    tagline: "Panel local de candidaturas",
     new_app: "+ Candidatura",
     new_rec: "+ Recomendación",
+    summary_title: "Resumen",
+    tiers_title: "Equilibrio 3 niveles",
+    quick_filter: "Filtrar por nivel",
+    tier_all: "Todos los niveles",
+    tier_1: "Nivel 1 · Ambicioso",
+    tier_2: "Nivel 2 · Intermedio",
+    tier_3: "Nivel 3 · Puente",
     tab_apps: "Candidaturas",
     tab_recs: "Recomendaciones",
     tab_archived: "Descartadas",
@@ -14,11 +22,11 @@ const I18N = {
     copied: "Copiado",
     search_ph: "Buscar puesto o empresa...",
     country_ph: "País...",
-    kpi_sent: "enviadas",
-    kpi_pending: "pendientes",
-    kpi_progress: "en proceso",
-    kpi_rate: "respuesta",
-    kpi_stale: "sin respuesta +14d",
+    kpi_sent: "Enviadas",
+    kpi_pending: "Pendientes",
+    kpi_progress: "En proceso",
+    kpi_stale: "Sin resp. +14d",
+    rate_suffix: "respuesta",
     empty_apps: "No hay candidaturas activas que coincidan.",
     empty_archived: "No hay candidaturas descartadas o rechazadas.",
     empty_recs: "No hay recomendaciones pendientes en el buzón.",
@@ -69,8 +77,16 @@ const I18N = {
     },
   },
   en: {
+    tagline: "Local job application hub",
     new_app: "+ Application",
     new_rec: "+ Recommendation",
+    summary_title: "Overview",
+    tiers_title: "3-Tier Balance",
+    quick_filter: "Filter by tier",
+    tier_all: "All tiers",
+    tier_1: "Tier 1 · Stretch",
+    tier_2: "Tier 2 · Target",
+    tier_3: "Tier 3 · Bridge",
     tab_apps: "Applications",
     tab_recs: "Recommendations",
     tab_archived: "Archived",
@@ -83,11 +99,11 @@ const I18N = {
     copied: "Copied",
     search_ph: "Search role or company...",
     country_ph: "Country...",
-    kpi_sent: "sent",
-    kpi_pending: "pending",
-    kpi_progress: "in progress",
-    kpi_rate: "response rate",
-    kpi_stale: "no reply +14d",
+    kpi_sent: "Sent",
+    kpi_pending: "Pending",
+    kpi_progress: "In progress",
+    kpi_stale: "No reply +14d",
+    rate_suffix: "reply rate",
     empty_apps: "No active applications match.",
     empty_archived: "No rejected or discarded applications.",
     empty_recs: "No pending AI recommendations.",
@@ -139,6 +155,8 @@ const I18N = {
   },
 };
 
+const ARCHIVED_STATUSES = new Set(["rechazada", "descartada", "ghosting"]);
+
 let lang = localStorage.getItem("job_radar_lang") || "es";
 let allApps = [];
 let allRecs = [];
@@ -150,7 +168,28 @@ function t(key) {
   return I18N[lang][key] ?? key;
 }
 
-const ARCHIVED_STATUSES = new Set(["rechazada", "descartada", "ghosting"]);
+function esc(str) {
+  return String(str ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function companyInitials(name) {
+  const clean = String(name || "?").replace(/[^a-zA-Z0-9\s]/g, " ").trim();
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (!words.length) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}
+
+function avatarColorClass(name) {
+  let hash = 0;
+  const s = String(name || "");
+  for (let i = 0; i < s.length; i++) hash = (hash * 31 + s.charCodeAt(i)) % 6;
+  return `av-${Math.abs(hash)}`;
+}
 
 function applyStaticTranslations() {
   document.documentElement.lang = lang;
@@ -163,14 +202,6 @@ function applyStaticTranslations() {
   document.getElementById("arch-filter-search").placeholder = t("search_ph");
   document.getElementById("filter-country").placeholder = t("country_ph");
   document.getElementById("rec-filter-country").placeholder = t("country_ph");
-}
-
-function esc(str) {
-  return String(str ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 }
 
 function waitLabel(item) {
@@ -214,7 +245,8 @@ async function loadAll() {
 
 function renderEverything() {
   applyStaticTranslations();
-  if (lastStats) renderStats(lastStats);
+  if (lastStats) renderSidebar(lastStats);
+
   const activeApps = allApps.filter((a) => !ARCHIVED_STATUSES.has(a.status));
   const archivedApps = allApps.filter((a) => ARCHIVED_STATUSES.has(a.status));
 
@@ -235,17 +267,51 @@ function renderEverything() {
   }
 }
 
-function renderStats(s) {
-  const parts = [
-    `<span><strong>${s.total_applications}</strong> ${t("kpi_sent")}</span>`,
-    `<span><strong>${s.pending}</strong> ${t("kpi_pending")}</span>`,
-    `<span><strong>${s.in_progress}</strong> ${t("kpi_progress")}</span>`,
-    `<span><strong>${s.response_rate_pct}%</strong> ${t("kpi_rate")}</span>`,
-  ];
-  if (s.stale_pending_14d > 0) {
-    parts.push(`<span class="kpi-warn">${s.stale_pending_14d} ${t("kpi_stale")}</span>`);
-  }
-  document.getElementById("kpi-strip").innerHTML = parts.join(" · ");
+function renderSidebar(s) {
+  document.getElementById("summary-rate").textContent = `${s.response_rate_pct}% ${t("rate_suffix")}`;
+
+  document.getElementById("kpi-grid").innerHTML = `
+    <div class="kpi-tile">
+      <div class="kpi-num">${s.total_applications}</div>
+      <div class="kpi-lbl">${t("kpi_sent")}</div>
+    </div>
+    <div class="kpi-tile">
+      <div class="kpi-num">${s.pending}</div>
+      <div class="kpi-lbl">${t("kpi_pending")}</div>
+    </div>
+    <div class="kpi-tile">
+      <div class="kpi-num good">${s.in_progress}</div>
+      <div class="kpi-lbl">${t("kpi_progress")}</div>
+    </div>
+    <div class="kpi-tile">
+      <div class="kpi-num ${s.stale_pending_14d > 0 ? "warn" : ""}">${s.stale_pending_14d}</div>
+      <div class="kpi-lbl">${t("kpi_stale")}</div>
+    </div>
+  `;
+
+  const active = allApps.filter((a) => !ARCHIVED_STATUSES.has(a.status));
+  const totalActive = Math.max(1, active.length);
+  const counts = { ambicioso: 0, intermedio: 0, puente: 0 };
+  active.forEach((a) => {
+    if (counts[a.tier] !== undefined) counts[a.tier]++;
+  });
+
+  document.getElementById("tier-bars").innerHTML = ["ambicioso", "intermedio", "puente"]
+    .map((tier) => {
+      const pct = Math.round((counts[tier] / totalActive) * 100);
+      return `
+        <div class="tier-bar-row">
+          <div class="tier-bar-meta">
+            <span>${I18N[lang].tiers[tier]}</span>
+            <strong>${counts[tier]}</strong>
+          </div>
+          <div class="tier-track">
+            <div class="tier-fill fill-${tier}" style="width:${pct}%"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
 }
 
 function renderRow(item, isRec = false) {
@@ -266,20 +332,25 @@ function renderRow(item, isRec = false) {
       ${ghostAlert}
       <span class="tag tier-${esc(item.tier)}">${esc(tierLbl)}</span>
       <span class="tag status-recomendada">${esc(diagLbl)}</span>
+      <span class="chevron">›</span>
     `
     : `
       ${ghostAlert}
       <span class="tag tier-${esc(item.tier)}">${esc(tierLbl)}</span>
       <span class="tag status-${esc(item.status)}">${esc(statusLbl)}</span>
       ${waitLabel(item)}
+      <span class="chevron">›</span>
     `;
 
   return `
     <div class="row-item" onclick="openDrawer(${item.id})">
-      <div class="row-main">
-        <div class="row-company">${esc(item.company)}</div>
-        <div class="row-title">${esc(item.title)}</div>
-        ${sub ? `<div class="row-sub">${esc(sub)}</div>` : ""}
+      <div class="row-left">
+        <div class="company-avatar ${avatarColorClass(item.company)}">${esc(companyInitials(item.company))}</div>
+        <div class="row-main">
+          <div class="row-company">${esc(item.company)}</div>
+          <div class="row-title">${esc(item.title)}</div>
+          ${sub ? `<div class="row-sub">${esc(sub)}</div>` : ""}
+        </div>
       </div>
       <div class="row-right">${right}</div>
     </div>
@@ -362,7 +433,7 @@ function renderProfiles() {
         (p) => `
       <div class="row-item" style="cursor:default">
         <div class="row-main">
-          <div class="row-title">
+          <div class="row-company" style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap">
             ${esc(p.name)}
             <span class="tag tier-${esc(p.tier)}">${esc(I18N[lang].tiers[p.tier] || p.tier)}</span>
           </div>
@@ -430,9 +501,9 @@ function renderDrawer(item) {
     <span class="tag tier-${esc(item.tier)}">${esc(I18N[lang].tiers[item.tier] || item.tier)}</span>
     <span class="tag status-${esc(item.status)}">${esc(I18N[lang].statuses[item.status] || item.status)}</span>
   `;
-  document.getElementById("drawer-title").textContent = item.title;
+  document.getElementById("drawer-title").textContent = item.company;
   document.getElementById("drawer-subtitle").textContent = [
-    item.company,
+    item.title,
     item.country,
     item.channel,
   ]
@@ -522,6 +593,19 @@ function renderDrawer(item) {
     <button class="btn btn-danger" onclick="removeOpp(${item.id})">${isRec ? t("discard") : t("delete")}</button>
   `;
 }
+
+/* --- SIDEBAR QUICK TIER FILTER --- */
+document.querySelectorAll("[data-quick-tier]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const val = btn.dataset.quickTier;
+    document.querySelectorAll("[data-quick-tier]").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("filter-tier").value = val;
+    document.getElementById("rec-filter-tier").value = val;
+    renderApplications();
+    renderRecommendations();
+  });
+});
 
 document.getElementById("btn-lang").addEventListener("click", () => {
   lang = lang === "es" ? "en" : "es";

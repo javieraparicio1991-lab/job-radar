@@ -11,106 +11,157 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <div class="brand-title-row">
-          <img src="/static/radar.svg" alt="Job Radar" class="brand-icon" />
+        <img src="/static/radar.svg" alt="Job Radar" class="brand-icon" />
+        <div class="brand-text">
           <h1>Job Radar</h1>
+          <span class="brand-tagline" data-i18n="tagline">Panel local de candidaturas</span>
         </div>
-        <div id="kpi-strip" class="kpi-strip"></div>
       </div>
       <div class="topbar-actions">
         <button id="btn-lang" class="btn btn-ghost" title="Switch language">EN</button>
-        <button id="btn-new-app" class="btn btn-primary" data-i18n="new_app">+ Candidatura</button>
         <button id="btn-new-rec" class="btn btn-ghost" data-i18n="new_rec">+ Recomendación</button>
+        <button id="btn-new-app" class="btn btn-primary" data-i18n="new_app">+ Candidatura</button>
       </div>
     </div>
   </header>
 
-  <main class="container">
-    <nav class="tabs">
-      <button class="tab active" data-tab="applications">
-        <span data-i18n="tab_apps">Candidaturas</span> <span id="badge-apps" class="tab-count">0</span>
-      </button>
-      <button class="tab" data-tab="recommendations">
-        <span data-i18n="tab_recs">Recomendaciones</span> <span id="badge-recs" class="tab-count">0</span>
-      </button>
-      <button class="tab" data-tab="archived">
-        <span data-i18n="tab_archived">Descartadas</span> <span id="badge-archived" class="tab-count">0</span>
-      </button>
-      <button class="tab" data-tab="radar">
-        <span data-i18n="tab_radar">Rastreo</span> <span id="badge-profiles" class="tab-count">0</span>
-      </button>
-    </nav>
-
-    <!-- TAB 1: CANDIDATURAS -->
-    <section id="panel-applications" class="tab-panel active">
-      <div class="toolbar">
-        <input id="filter-search" type="search" placeholder="Buscar puesto o empresa..." />
-        <select id="filter-tier">
-          <option value="">Nivel: todos</option>
-          <option value="ambicioso">Nivel 1 · Ambicioso</option>
-          <option value="intermedio">Nivel 2 · Intermedio</option>
-          <option value="puente">Nivel 3 · Puente</option>
-        </select>
-        <select id="filter-status">
-          <option value="">Estado: todos</option>
-          <option value="pendiente">Pendiente</option>
-          <option value="respondida">Respondida</option>
-          <option value="entrevista">Entrevista</option>
-          <option value="oferta">Oferta</option>
-        </select>
-        <input id="filter-country" type="text" placeholder="País..." class="input-sm" />
-      </div>
-      <div id="applications-list" class="row-list"></div>
-    </section>
-
-    <!-- TAB 2: RECOMENDACIONES -->
-    <section id="panel-recommendations" class="tab-panel">
-      <div class="toolbar">
-        <select id="rec-filter-tier">
-          <option value="">Nivel: todos</option>
-          <option value="ambicioso">Nivel 1 · Ambicioso</option>
-          <option value="intermedio">Nivel 2 · Intermedio</option>
-          <option value="puente">Nivel 3 · Puente</option>
-        </select>
-        <input id="rec-filter-country" type="text" placeholder="País..." class="input-sm" />
-      </div>
-      <div id="recommendations-list" class="row-list"></div>
-    </section>
-
-    <!-- TAB 3: DESCARTADAS / ARCHIVO -->
-    <section id="panel-archived" class="tab-panel">
-      <div class="toolbar">
-        <input id="arch-filter-search" type="search" placeholder="Buscar empresa o puesto..." />
-        <select id="arch-filter-status">
-          <option value="">Estado: todos</option>
-          <option value="rechazada">Rechazada</option>
-          <option value="descartada">Descartada</option>
-          <option value="ghosting">Ghosting</option>
-        </select>
-      </div>
-      <div id="archived-list" class="row-list"></div>
-    </section>
-
-    <!-- TAB 3: RASTREO -->
-    <section id="panel-radar" class="tab-panel">
-      <div class="section-head">
-        <div>
-          <h2 data-i18n="radar_title">Perfiles de rastreo</h2>
-          <p class="muted" data-i18n="radar_sub">Palabras clave, países y plataformas para que tu agente revise ofertas cada día.</p>
+  <div class="layout">
+    <!-- SIDEBAR IZQUIERDA (ESTILO LINKEDIN) -->
+    <aside class="sidebar">
+      <section class="surface-card summary-card">
+        <div class="summary-head">
+          <span class="summary-title" data-i18n="summary_title">Resumen</span>
+          <span id="summary-rate" class="rate-pill">0%</span>
         </div>
-        <button id="btn-new-profile" class="btn btn-primary" data-i18n="new_profile">+ Nuevo perfil</button>
-      </div>
-      <div id="profiles-list" class="row-list"></div>
+        <div id="kpi-grid" class="kpi-grid"></div>
+      </section>
 
-      <details class="prompt-details">
-        <summary data-i18n="prompt_summary">Ver prompt diario para Gemini / Claude</summary>
-        <div class="prompt-inner">
-          <pre id="daily-prompt"></pre>
-          <button id="btn-copy-prompt" class="btn btn-ghost btn-sm" data-i18n="copy_prompt">Copiar prompt</button>
+      <section class="surface-card rhythm-card">
+        <div class="summary-head">
+          <span class="summary-title" data-i18n="tiers_title">Equilibrio 3 niveles</span>
         </div>
-      </details>
-    </section>
-  </main>
+        <div id="tier-bars" class="tier-bars"></div>
+      </section>
+
+      <section class="surface-card quick-card">
+        <div class="summary-head">
+          <span class="summary-title" data-i18n="quick_filter">Filtrar por nivel</span>
+        </div>
+        <div class="quick-list" id="quick-tier-list">
+          <button class="quick-btn active" data-quick-tier="">
+            <span class="dot dot-all"></span>
+            <span data-i18n="tier_all">Todos los niveles</span>
+          </button>
+          <button class="quick-btn" data-quick-tier="ambicioso">
+            <span class="dot dot-ambicioso"></span>
+            <span data-i18n="tier_1">Nivel 1 · Ambicioso</span>
+          </button>
+          <button class="quick-btn" data-quick-tier="intermedio">
+            <span class="dot dot-intermedio"></span>
+            <span data-i18n="tier_2">Nivel 2 · Intermedio</span>
+          </button>
+          <button class="quick-btn" data-quick-tier="puente">
+            <span class="dot dot-puente"></span>
+            <span data-i18n="tier_3">Nivel 3 · Puente</span>
+          </button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- COLUMNA PRINCIPAL -->
+    <main class="main-col">
+      <div class="surface-card feed-card">
+        <nav class="tabs">
+          <button class="tab active" data-tab="applications">
+            <span data-i18n="tab_apps">Candidaturas</span>
+            <span id="badge-apps" class="tab-count">0</span>
+          </button>
+          <button class="tab" data-tab="recommendations">
+            <span data-i18n="tab_recs">Recomendaciones</span>
+            <span id="badge-recs" class="tab-count">0</span>
+          </button>
+          <button class="tab" data-tab="archived">
+            <span data-i18n="tab_archived">Descartadas</span>
+            <span id="badge-archived" class="tab-count">0</span>
+          </button>
+          <button class="tab" data-tab="radar">
+            <span data-i18n="tab_radar">Rastreo</span>
+            <span id="badge-profiles" class="tab-count">0</span>
+          </button>
+        </nav>
+
+        <!-- TAB 1: CANDIDATURAS -->
+        <section id="panel-applications" class="tab-panel active">
+          <div class="toolbar">
+            <input id="filter-search" type="search" placeholder="Buscar puesto o empresa..." />
+            <select id="filter-tier">
+              <option value="">Nivel: todos</option>
+              <option value="ambicioso">Nivel 1 · Ambicioso</option>
+              <option value="intermedio">Nivel 2 · Intermedio</option>
+              <option value="puente">Nivel 3 · Puente</option>
+            </select>
+            <select id="filter-status">
+              <option value="">Estado: todos</option>
+              <option value="pendiente">Pendiente</option>
+              <option value="respondida">Respondida</option>
+              <option value="entrevista">Entrevista</option>
+              <option value="oferta">Oferta</option>
+            </select>
+            <input id="filter-country" type="text" placeholder="País..." class="input-sm" />
+          </div>
+          <div id="applications-list" class="row-list"></div>
+        </section>
+
+        <!-- TAB 2: RECOMENDACIONES -->
+        <section id="panel-recommendations" class="tab-panel">
+          <div class="toolbar">
+            <select id="rec-filter-tier">
+              <option value="">Nivel: todos</option>
+              <option value="ambicioso">Nivel 1 · Ambicioso</option>
+              <option value="intermedio">Nivel 2 · Intermedio</option>
+              <option value="puente">Nivel 3 · Puente</option>
+            </select>
+            <input id="rec-filter-country" type="text" placeholder="País..." class="input-sm" />
+          </div>
+          <div id="recommendations-list" class="row-list"></div>
+        </section>
+
+        <!-- TAB 3: DESCARTADAS -->
+        <section id="panel-archived" class="tab-panel">
+          <div class="toolbar">
+            <input id="arch-filter-search" type="search" placeholder="Buscar empresa o puesto..." />
+            <select id="arch-filter-status">
+              <option value="">Estado: todos</option>
+              <option value="rechazada">Rechazada</option>
+              <option value="descartada">Descartada</option>
+              <option value="ghosting">Ghosting</option>
+            </select>
+          </div>
+          <div id="archived-list" class="row-list"></div>
+        </section>
+
+        <!-- TAB 4: RASTREO -->
+        <section id="panel-radar" class="tab-panel">
+          <div class="section-head">
+            <div>
+              <h2 data-i18n="radar_title">Perfiles de rastreo</h2>
+              <p class="muted" data-i18n="radar_sub">Palabras clave, países y plataformas para que tu agente revise ofertas cada día.</p>
+            </div>
+            <button id="btn-new-profile" class="btn btn-primary btn-sm" data-i18n="new_profile">+ Nuevo perfil</button>
+          </div>
+          <div id="profiles-list" class="row-list"></div>
+
+          <details class="prompt-details">
+            <summary data-i18n="prompt_summary">Ver prompt diario para Gemini / Claude</summary>
+            <div class="prompt-inner">
+              <pre id="daily-prompt"></pre>
+              <button id="btn-copy-prompt" class="btn btn-ghost btn-sm" data-i18n="copy_prompt">Copiar prompt</button>
+            </div>
+          </details>
+        </section>
+      </div>
+    </main>
+  </div>
 
   <!-- PANEL LATERAL DE DETALLE (DRAWER) -->
   <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
@@ -148,7 +199,7 @@
       <div class="form-grid">
         <label>
           Puesto *
-          <input id="opp-title" name="title" required placeholder="Ej. Senior Product Manager" />
+          <input id="opp-title" name="title" required placeholder="Ej. Senior Python Engineer" />
         </label>
         <label>
           Empresa *
@@ -265,7 +316,7 @@
         </label>
         <label class="full-width">
           Palabras clave
-          <input id="prof-keywords" placeholder="Ej. Product Manager, Operations, Analyst" />
+          <input id="prof-keywords" placeholder="Ej. Python Engineer, Web Crawling, OSINT" />
         </label>
         <label class="full-width">
           Países
