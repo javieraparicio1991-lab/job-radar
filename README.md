@@ -34,7 +34,7 @@ pip install -r requirements.txt
 python -m app.seed   # Optional demo data
 uvicorn app.main:app --reload --port 8000
 ```
-On Windows, you can also double-click **`Abrir Job Radar.bat`** to start the server and open `http://127.0.0.1:8000` automatically.
+On Windows, you can double-click **`Abrir Job Radar.bat`** to start the server and open `http://127.0.0.1:8000` automatically, or run **`Crear acceso directo.bat`** to install a Desktop (or custom folder) shortcut.
 
 ### Connect an AI Agent (MCP)
 1. Copy `mi_perfil.example.md` to `mi_perfil.md` (git-ignored) and fill in your background.
@@ -83,7 +83,7 @@ pip install -r requirements.txt
 python -m app.seed   # Datos de ejemplo opcionales
 uvicorn app.main:app --reload --port 8000
 ```
-En Windows también puedes hacer doble clic en **`Abrir Job Radar.bat`** para arrancar el servidor y abrir `http://127.0.0.1:8000` automáticamente.
+En Windows puedes hacer doble clic en **`Abrir Job Radar.bat`** para arrancar el servidor y abrir `http://127.0.0.1:8000` automáticamente, o ejecutar **`Crear acceso directo.bat`** para crear un acceso directo en tu Escritorio o en la carpeta que elijas.
 
 ## License / Licencia
 MIT
