@@ -1,25 +1,38 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app import db
+from app.documents import extract_text_from_file
 from app.scraper import scrape_job_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
+PROFILE_MD_PATH = BASE_DIR / "mi_perfil.md"
+PROFILE_EXAMPLE_PATH = BASE_DIR / "mi_perfil.example.md"
+UPLOADS_DIR = db.DATA_DIR / "uploads"
+CVS_DIR = db.DATA_DIR / "cvs"
 
-app = FastAPI(title="Job Radar", version="0.1.0")
+app = FastAPI(title="Job Radar", version="0.4.0")
 
 
 @app.on_event("startup")
 def on_startup() -> None:
     db.init_db()
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    CVS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _safe_filename(name: str) -> str:
+    clean = re.sub(r"[^a-zA-Z0-9._-]+", "_", Path(name).name)
+    return clean or "document.pdf"
 
 
 class OpportunityCreate(BaseModel):
@@ -82,6 +95,40 @@ class SearchProfileUpdate(BaseModel):
     active: bool | None = None
 
 
+class AgentConfigUpdate(BaseModel):
+    frequency: str | None = None
+    check_gmail: bool | None = None
+    check_platforms: bool | None = None
+    honesty_mode: str | None = None
+    proactive_questions: bool | None = None
+    custom_rules: str | None = None
+
+
+class ProfileMarkdownUpdate(BaseModel):
+    markdown: str
+
+
+class EvaluationCreate(BaseModel):
+    title: str = ""
+    company: str = ""
+    url: str = ""
+    raw_description: str = Field(..., min_length=10)
+
+
+class EvaluationUpdate(BaseModel):
+    title: str | None = None
+    company: str | None = None
+    url: str | None = None
+    status: str | None = None
+    realistic_chance: str | None = None
+    fit_diagnosis: str | None = None
+    company_flag: str | None = None
+    honest_verdict: str | None = None
+    gaps_and_risks: str | None = None
+    recommended_cv: str | None = None
+    cv_tweaks: str | None = None
+
+
 class ScrapeRequest(BaseModel):
     url: str
 
@@ -94,6 +141,9 @@ def health() -> dict[str, str]:
 @app.get("/api/stats")
 def stats() -> dict[str, Any]:
     return db.get_stats()
+
+
+# --- Opportunities ---
 
 
 @app.get("/api/opportunities")
@@ -146,6 +196,9 @@ async def scrape_url(payload: ScrapeRequest) -> dict[str, Any]:
         ) from exc
 
 
+# --- Search Profiles ---
+
+
 @app.get("/api/search-profiles")
 def get_search_profiles() -> list[dict[str, Any]]:
     return db.list_search_profiles()
@@ -171,6 +224,164 @@ def patch_search_profile(profile_id: int, payload: SearchProfileUpdate) -> dict[
 def delete_search_profile(profile_id: int) -> dict[str, bool]:
     if not db.delete_search_profile(profile_id):
         raise HTTPException(status_code=404, detail="Perfil de rastreo no encontrado")
+    return {"deleted": True}
+
+
+# --- Agent Config ---
+
+
+@app.get("/api/agent-config")
+def get_agent_config() -> dict[str, Any]:
+    return db.get_agent_config()
+
+
+@app.put("/api/agent-config")
+def put_agent_config(payload: AgentConfigUpdate) -> dict[str, Any]:
+    return db.update_agent_config(payload.model_dump(exclude_unset=True))
+
+
+# --- User Profile & LinkedIn PDF ---
+
+
+@app.get("/api/profile")
+def get_profile() -> dict[str, Any]:
+    prof = db.get_user_profile()
+    if PROFILE_MD_PATH.exists():
+        md = PROFILE_MD_PATH.read_text(encoding="utf-8")
+    elif PROFILE_EXAMPLE_PATH.exists():
+        md = PROFILE_EXAMPLE_PATH.read_text(encoding="utf-8")
+    else:
+        md = ""
+    return {
+        "markdown": md,
+        "linkedin_filename": prof["linkedin_filename"],
+        "linkedin_text": prof["linkedin_text"],
+        "linkedin_chars": len(prof["linkedin_text"] or ""),
+        "updated_at": prof["updated_at"],
+    }
+
+
+@app.put("/api/profile")
+def put_profile(payload: ProfileMarkdownUpdate) -> dict[str, Any]:
+    PROFILE_MD_PATH.write_text(payload.markdown, encoding="utf-8")
+    return get_profile()
+
+
+@app.post("/api/profile/linkedin-pdf")
+async def upload_linkedin_pdf(file: UploadFile = File(...)) -> dict[str, Any]:
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Sube un archivo PDF exportado de LinkedIn.")
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    safe_name = _safe_filename(file.filename)
+    dest = UPLOADS_DIR / f"linkedin_{safe_name}"
+    dest.write_bytes(await file.read())
+    try:
+        extracted = extract_text_from_file(dest)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"No se pudo leer el PDF: {exc}") from exc
+    db.save_linkedin_profile(safe_name, extracted)
+    return get_profile()
+
+
+# --- CV Library ---
+
+
+@app.get("/api/cvs")
+def list_cvs() -> list[dict[str, Any]]:
+    cvs = db.list_cvs()
+    return [
+        {
+            "id": c["id"],
+            "name": c["name"],
+            "role_focus": c["role_focus"],
+            "language": c["language"],
+            "filename": c["filename"],
+            "notes": c["notes"],
+            "chars": len(c.get("extracted_text") or ""),
+            "created_at": c["created_at"],
+        }
+        for c in cvs
+    ]
+
+
+@app.post("/api/cvs", status_code=201)
+async def upload_cv(
+    file: UploadFile = File(...),
+    name: str = Form(...),
+    role_focus: str = Form(""),
+    language: str = Form("EN"),
+    notes: str = Form(""),
+) -> dict[str, Any]:
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Falta el archivo de CV.")
+    ext = Path(file.filename).suffix.lower()
+    if ext not in {".pdf", ".txt", ".md"}:
+        raise HTTPException(status_code=400, detail="Formatos soportados: PDF, TXT o MD.")
+    CVS_DIR.mkdir(parents=True, exist_ok=True)
+    safe_name = _safe_filename(file.filename)
+    dest = CVS_DIR / f"{db.now_iso().replace(':', '-')}_{safe_name}"
+    dest.write_bytes(await file.read())
+    try:
+        extracted = extract_text_from_file(dest)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Error leyendo el archivo: {exc}") from exc
+    return db.create_cv(
+        {
+            "name": name,
+            "role_focus": role_focus,
+            "language": language,
+            "filename": safe_name,
+            "file_path": str(dest),
+            "extracted_text": extracted,
+            "notes": notes,
+        }
+    )
+
+
+@app.get("/api/cvs/{cv_id}/download")
+def download_cv(cv_id: int) -> FileResponse:
+    cv = db.get_cv(cv_id)
+    if not cv or not Path(cv["file_path"]).exists():
+        raise HTTPException(status_code=404, detail="CV no encontrado")
+    return FileResponse(cv["file_path"], filename=cv["filename"])
+
+
+@app.delete("/api/cvs/{cv_id}")
+def delete_cv(cv_id: int) -> dict[str, bool]:
+    deleted = db.delete_cv(cv_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="CV no encontrado")
+    p = Path(deleted["file_path"])
+    if p.exists():
+        p.unlink(missing_ok=True)
+    return {"deleted": True}
+
+
+# --- Job Evaluations (Evaluador honesto de descripciones pegadas) ---
+
+
+@app.get("/api/evaluations")
+def list_evaluations() -> list[dict[str, Any]]:
+    return db.list_evaluations()
+
+
+@app.post("/api/evaluations", status_code=201)
+def create_evaluation(payload: EvaluationCreate) -> dict[str, Any]:
+    return db.create_evaluation(payload.model_dump())
+
+
+@app.patch("/api/evaluations/{eval_id}")
+def patch_evaluation(eval_id: int, payload: EvaluationUpdate) -> dict[str, Any]:
+    updated = db.update_evaluation(eval_id, payload.model_dump(exclude_unset=True))
+    if not updated:
+        raise HTTPException(status_code=404, detail="Evaluación no encontrada")
+    return updated
+
+
+@app.delete("/api/evaluations/{eval_id}")
+def delete_evaluation(eval_id: int) -> dict[str, bool]:
+    if not db.delete_evaluation(eval_id):
+        raise HTTPException(status_code=404, detail="Evaluación no encontrada")
     return {"deleted": True}
 
 

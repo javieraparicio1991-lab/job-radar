@@ -76,6 +76,10 @@
             <span data-i18n="tab_apps">Candidaturas</span>
             <span id="badge-apps" class="tab-count">0</span>
           </button>
+          <button class="tab" data-tab="evaluate">
+            <span data-i18n="tab_eval">Evaluar oferta</span>
+            <span id="badge-evals" class="tab-count">0</span>
+          </button>
           <button class="tab" data-tab="recommendations">
             <span data-i18n="tab_recs">Recomendaciones</span>
             <span id="badge-recs" class="tab-count">0</span>
@@ -84,8 +88,12 @@
             <span data-i18n="tab_archived">Descartadas</span>
             <span id="badge-archived" class="tab-count">0</span>
           </button>
+          <button class="tab" data-tab="profile">
+            <span data-i18n="tab_profile">Perfil &amp; CVs</span>
+            <span id="badge-cvs" class="tab-count">0</span>
+          </button>
           <button class="tab" data-tab="radar">
-            <span data-i18n="tab_radar">Rastreo</span>
+            <span data-i18n="tab_radar">Agente &amp; Rastreo</span>
             <span id="badge-profiles" class="tab-count">0</span>
           </button>
         </nav>
@@ -112,7 +120,32 @@
           <div id="applications-list" class="row-list"></div>
         </section>
 
-        <!-- TAB 2: RECOMENDACIONES -->
+        <!-- TAB 2: EVALUAR OFERTA -->
+        <section id="panel-evaluate" class="tab-panel">
+          <div class="eval-box">
+            <div class="section-head" style="margin-bottom:0.6rem">
+              <div>
+                <h2 data-i18n="eval_title">Evaluador honesto de ofertas</h2>
+                <p class="muted" data-i18n="eval_sub">Pega la descripción completa de una oferta para analizar si encajas de verdad (sin adornos), qué te falta y qué CV usar.</p>
+              </div>
+            </div>
+            <form id="form-eval" class="eval-form">
+              <div class="eval-meta-row">
+                <input id="eval-company" placeholder="Empresa (opcional)" />
+                <input id="eval-title" placeholder="Puesto (opcional)" />
+                <input id="eval-url" type="url" placeholder="URL (opcional)" />
+              </div>
+              <textarea id="eval-desc" rows="5" required placeholder="Pega aquí la descripción completa de la oferta de empleo..."></textarea>
+              <div class="eval-actions">
+                <button type="submit" class="btn btn-primary btn-sm" data-i18n="eval_save_btn">Guardar para evaluar</button>
+                <button type="button" id="btn-copy-eval-prompt" class="btn btn-ghost btn-sm" data-i18n="eval_copy_btn">Copiar prompt honesto para Gemini / Claude</button>
+              </div>
+            </form>
+          </div>
+          <div id="evaluations-list" class="row-list" style="margin-top:1rem"></div>
+        </section>
+
+        <!-- TAB 3: RECOMENDACIONES -->
         <section id="panel-recommendations" class="tab-panel">
           <div class="toolbar">
             <select id="rec-filter-tier">
@@ -140,8 +173,96 @@
           <div id="archived-list" class="row-list"></div>
         </section>
 
-        <!-- TAB 4: RASTREO -->
+        <!-- TAB 5: PERFIL & CVs -->
+        <section id="panel-profile" class="tab-panel">
+          <div class="sub-card">
+            <div class="section-head">
+              <div>
+                <h2 data-i18n="linkedin_title">Perfil de LinkedIn (PDF)</h2>
+                <p class="muted" data-i18n="linkedin_sub">Sube el PDF exportado desde tu LinkedIn (Más → Guardar en PDF) para que el agente conozca toda tu trayectoria.</p>
+              </div>
+              <span id="linkedin-status" class="tag status-pendiente">Sin subir</span>
+            </div>
+            <form id="form-linkedin" class="inline-upload">
+              <input id="linkedin-file" type="file" accept=".pdf" required />
+              <button type="submit" class="btn btn-primary btn-sm" data-i18n="upload_pdf">Subir PDF de LinkedIn</button>
+            </form>
+          </div>
+
+          <div class="sub-card" style="margin-top:0.9rem">
+            <div class="section-head">
+              <div>
+                <h2 data-i18n="cv_lib_title">Librería de CVs (variantes)</h2>
+                <p class="muted" data-i18n="cv_lib_sub">Guarda tus distintas versiones de CV (PDF, TXT o MD) para que el agente elija la mejor o sugiera retoques por oferta.</p>
+              </div>
+            </div>
+            <form id="form-cv" class="cv-upload-grid">
+              <input id="cv-name" required placeholder="Nombre (ej. CV Python &amp; Crawling)" />
+              <input id="cv-focus" placeholder="Enfoque (ej. Web Scraping, OSINT, Data)" />
+              <select id="cv-lang">
+                <option value="EN">EN</option>
+                <option value="ES">ES</option>
+              </select>
+              <input id="cv-file" type="file" accept=".pdf,.txt,.md" required />
+              <input id="cv-notes" class="full-span" placeholder="Notas (opcional: cuándo usar esta versión...)" />
+              <div>
+                <button type="submit" class="btn btn-primary btn-sm" data-i18n="upload_cv">+ Añadir CV a la librería</button>
+              </div>
+            </form>
+            <div id="cvs-list" class="row-list" style="margin-top:0.85rem"></div>
+          </div>
+
+          <div class="sub-card" style="margin-top:0.9rem">
+            <div class="section-head">
+              <div>
+                <h2 data-i18n="md_profile_title">Resumen y objetivos (mi_perfil.md)</h2>
+                <p class="muted" data-i18n="md_profile_sub">Editable en cualquier momento; es privado y nunca se sube a GitHub.</p>
+              </div>
+              <button id="btn-save-profile-md" class="btn btn-ghost btn-sm" data-i18n="save_changes">Guardar cambios</button>
+            </div>
+            <textarea id="profile-md-editor" rows="8" style="width:100%"></textarea>
+          </div>
+        </section>
+
+        <!-- TAB 6: AGENTE & RASTREO -->
         <section id="panel-radar" class="tab-panel">
+          <div class="sub-card" style="margin-bottom:1rem">
+            <div class="section-head">
+              <div>
+                <h2 data-i18n="agent_cfg_title">Configuración del agente proactivo</h2>
+                <p class="muted" data-i18n="agent_cfg_sub">Define cada cuánto revisar Gmail y plataformas, y el nivel de honestidad al evaluarte.</p>
+              </div>
+              <button id="btn-save-agent-cfg" class="btn btn-primary btn-sm" data-i18n="save_changes">Guardar</button>
+            </div>
+            <div class="form-grid" style="margin-top:0.4rem">
+              <label>
+                Frecuencia de revisión
+                <select id="cfg-frequency">
+                  <option value="every_6h">Cada 6 horas</option>
+                  <option value="every_12h">Cada 12 horas</option>
+                  <option value="daily">Diaria (cada 24h)</option>
+                  <option value="manual">Solo cuando yo lo pida</option>
+                </select>
+              </label>
+              <label>
+                Estilo de evaluación
+                <select id="cfg-honesty">
+                  <option value="brutal_honest">Honestidad radical (sin animar irracionalmente)</option>
+                  <option value="balanced">Equilibrado y constructivo</option>
+                </select>
+              </label>
+            </div>
+            <div class="checks-row">
+              <label class="check-inline"><input id="cfg-gmail" type="checkbox" checked /> Revisar Gmail (respuestas y descartes)</label>
+              <label class="check-inline"><input id="cfg-platforms" type="checkbox" checked /> Rastrear plataformas de empleo</label>
+              <label class="check-inline"><input id="cfg-proactive" type="checkbox" checked /> Ser proactivo preguntando y sugiriendo mejoras</label>
+            </div>
+            <label class="full-width">
+              Instrucciones extra para el agente
+              <textarea id="cfg-rules" rows="2" placeholder="Ej. Avísame si una empresa parece fantasma, dime con claridad si tengo <20% de opciones..."></textarea>
+            </label>
+          </div>
+
           <div class="section-head">
             <div>
               <h2 data-i18n="radar_title">Perfiles de rastreo</h2>

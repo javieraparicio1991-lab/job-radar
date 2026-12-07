@@ -22,15 +22,104 @@ mcp = MCPServer("job-radar")
 
 @mcp.tool()
 def leer_mi_perfil() -> str:
-    """Lee el perfil profesional local (mi_perfil.md) para evaluar encaje y niveles."""
+    """Lee el perfil profesional local (mi_perfil.md) y el PDF de LinkedIn subido si existe."""
+    db.init_db()
+    parts: list[str] = []
     if PROFILE_PATH.exists():
-        return PROFILE_PATH.read_text(encoding="utf-8")
-    if EXAMPLE_PROFILE_PATH.exists():
-        return (
-            "[Aviso: aún no existe mi_perfil.md; mostrando plantilla de ejemplo]\n\n"
+        parts.append("## mi_perfil.md\n" + PROFILE_PATH.read_text(encoding="utf-8"))
+    elif EXAMPLE_PROFILE_PATH.exists():
+        parts.append(
+            "## mi_perfil.example.md (plantilla)\n"
             + EXAMPLE_PROFILE_PATH.read_text(encoding="utf-8")
         )
-    return "No se encontró mi_perfil.md en el directorio del proyecto."
+    prof = db.get_user_profile()
+    if prof.get("linkedin_text"):
+        parts.append(
+            f"## Perfil exportado de LinkedIn ({prof.get('linkedin_filename')})\n"
+            + prof["linkedin_text"]
+        )
+    return "\n\n".join(parts) if parts else "No hay perfil cargado aún."
+
+
+@mcp.tool()
+def obtener_config_agente() -> dict[str, Any]:
+    """Devuelve la configuración del agente: frecuencia, chequeo de Gmail/plataformas, modo honestidad."""
+    db.init_db()
+    return db.get_agent_config()
+
+
+@mcp.tool()
+def listar_cvs() -> list[dict[str, Any]]:
+    """Lista las variantes de CV disponibles en la librería del usuario."""
+    db.init_db()
+    return [
+        {
+            "id": c["id"],
+            "name": c["name"],
+            "role_focus": c["role_focus"],
+            "language": c["language"],
+            "filename": c["filename"],
+            "notes": c["notes"],
+        }
+        for c in db.list_cvs()
+    ]
+
+
+@mcp.tool()
+def leer_cv(cv_id: int) -> dict[str, Any]:
+    """Lee el texto completo extraído de una variante de CV concreta para evaluarla o adaptarla."""
+    db.init_db()
+    cv = db.get_cv(cv_id)
+    if not cv:
+        raise ValueError(f"No existe el CV con id={cv_id}")
+    return cv
+
+
+@mcp.tool()
+def listar_evaluaciones_pendientes() -> list[dict[str, Any]]:
+    """Devuelve las descripciones de ofertas que el usuario ha pegado para recibir un veredicto honesto."""
+    db.init_db()
+    return [e for e in db.list_evaluations() if e["status"] == "pendiente_ia"]
+
+
+@mcp.tool()
+def guardar_veredicto_evaluacion(
+    eval_id: int,
+    title: str = "",
+    company: str = "",
+    realistic_chance: str = "media",
+    fit_diagnosis: str = "buen_encaje",
+    company_flag: str = "fiable",
+    honest_verdict: str = "",
+    gaps_and_risks: str = "",
+    recommended_cv: str = "",
+    cv_tweaks: str = "",
+) -> dict[str, Any]:
+    """Guarda el veredicto honesto (sin animar irracionalmente) para una oferta pegada por el usuario.
+
+    - realistic_chance: 'alta', 'media', 'baja', 'muy_baja'
+    - fit_diagnosis: 'buen_encaje', 'stretch', 'sobrecualificado', 'faltan_requisitos'
+    - company_flag: 'fiable', 'precaucion', 'fantasma'
+    """
+    db.init_db()
+    updated = db.update_evaluation(
+        eval_id,
+        {
+            "title": title or None,
+            "company": company or None,
+            "status": "evaluada",
+            "realistic_chance": realistic_chance,
+            "fit_diagnosis": fit_diagnosis,
+            "company_flag": company_flag,
+            "honest_verdict": honest_verdict,
+            "gaps_and_risks": gaps_and_risks,
+            "recommended_cv": recommended_cv,
+            "cv_tweaks": cv_tweaks,
+        },
+    )
+    if not updated:
+        raise ValueError(f"No existe la evaluación con id={eval_id}")
+    return updated
 
 
 @mcp.tool()
@@ -92,13 +181,7 @@ def guardar_recomendacion(
     fit_diagnosis: str = "buen_encaje",
     ai_summary: str = "",
 ) -> dict[str, Any]:
-    """Guarda una nueva oferta recomendada en el buzón IA con semáforo de empresa y encaje.
-
-    Valores válidos:
-    - tier: 'ambicioso', 'intermedio', 'puente'
-    - company_flag: 'fiable', 'precaucion', 'fantasma'
-    - fit_diagnosis: 'buen_encaje', 'stretch', 'sobrecualificado', 'faltan_requisitos'
-    """
+    """Guarda una nueva oferta recomendada en el buzón IA con semáforo de empresa y encaje."""
     db.init_db()
     return db.create_opportunity(
         {
