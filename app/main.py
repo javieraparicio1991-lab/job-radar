@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from app import db
 from app.documents import extract_text_from_file
+from app.llm import call_llm, evaluate_job_with_llm
 from app.scraper import scrape_job_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -102,6 +103,14 @@ class AgentConfigUpdate(BaseModel):
     honesty_mode: str | None = None
     proactive_questions: bool | None = None
     custom_rules: str | None = None
+    llm_provider: str | None = None
+    llm_model: str | None = None
+    llm_api_key: str | None = None
+    ollama_url: str | None = None
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(..., min_length=1)
 
 
 class ProfileMarkdownUpdate(BaseModel):
@@ -133,9 +142,17 @@ class ScrapeRequest(BaseModel):
     url: str
 
 
+@app.middleware("http")
+async def disable_cache(request, call_next):
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return response
+
+
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "version": "0.5.0"}
 
 
 @app.get("/api/stats")
@@ -230,14 +247,25 @@ def delete_search_profile(profile_id: int) -> dict[str, bool]:
 # --- Agent Config ---
 
 
+def _public_agent_config(cfg: dict[str, Any]) -> dict[str, Any]:
+    out = dict(cfg)
+    raw_key = out.pop("llm_api_key", "") or ""
+    out["has_api_key"] = bool(raw_key.strip())
+    return out
+
+
 @app.get("/api/agent-config")
 def get_agent_config() -> dict[str, Any]:
-    return db.get_agent_config()
+    return _public_agent_config(db.get_agent_config())
 
 
 @app.put("/api/agent-config")
 def put_agent_config(payload: AgentConfigUpdate) -> dict[str, Any]:
-    return db.update_agent_config(payload.model_dump(exclude_unset=True))
+    data = payload.model_dump(exclude_unset=True)
+    # No sobrescribir la API key con vacío si el usuario no la tocó
+    if "llm_api_key" in data and not (data["llm_api_key"] or "").strip():
+        data.pop("llm_api_key")
+    return _public_agent_config(db.update_agent_config(data))
 
 
 # --- User Profile & LinkedIn PDF ---
@@ -383,6 +411,46 @@ def delete_evaluation(eval_id: int) -> dict[str, bool]:
     if not db.delete_evaluation(eval_id):
         raise HTTPException(status_code=404, detail="Evaluación no encontrada")
     return {"deleted": True}
+
+
+@app.post("/api/evaluations/{eval_id}/run")
+async def run_evaluation(eval_id: int) -> dict[str, Any]:
+    ev = db.get_evaluation(eval_id)
+    if not ev:
+        raise HTTPException(status_code=404, detail="Evaluación no encontrada")
+    try:
+        verdict = await evaluate_job_with_llm(ev)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return db.update_evaluation(eval_id, verdict)  # type: ignore[return-value]
+
+
+# --- Chat Agente ---
+
+
+@app.get("/api/chat")
+def get_chat() -> list[dict[str, Any]]:
+    return db.list_chat_messages()
+
+
+@app.post("/api/chat")
+async def post_chat(payload: ChatRequest) -> dict[str, Any]:
+    user_msg = db.add_chat_message("user", payload.message.strip())
+    history = db.list_chat_messages(limit=24)
+    try:
+        reply_text = await call_llm(
+            [{"role": m["role"], "content": m["content"]} for m in history]
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    assistant_msg = db.add_chat_message("assistant", reply_text)
+    return {"user": user_msg, "assistant": assistant_msg}
+
+
+@app.delete("/api/chat")
+def delete_chat() -> dict[str, bool]:
+    db.clear_chat_messages()
+    return {"cleared": True}
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

@@ -135,8 +135,26 @@ def init_db() -> None:
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS chat_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
             """
         )
+        # Migración segura de columnas LLM en agent_config
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(agent_config)").fetchall()}
+        migrations = {
+            "llm_provider": "TEXT NOT NULL DEFAULT 'gemini'",
+            "llm_model": "TEXT DEFAULT 'gemini-2.5-flash'",
+            "llm_api_key": "TEXT DEFAULT ''",
+            "ollama_url": "TEXT DEFAULT 'http://127.0.0.1:11434'",
+        }
+        for col, col_def in migrations.items():
+            if col not in cols:
+                conn.execute(f"ALTER TABLE agent_config ADD COLUMN {col} {col_def}")
 
 
 def _compute_days_since(date_str: str | None) -> int | None:
@@ -457,6 +475,10 @@ def update_agent_config(updates: dict[str, Any]) -> dict[str, Any]:
         "custom_rules",
         "last_gmail_sync",
         "last_radar_sync",
+        "llm_provider",
+        "llm_model",
+        "llm_api_key",
+        "ollama_url",
     }
     fields: list[str] = []
     values: list[Any] = []
@@ -623,3 +645,30 @@ def delete_evaluation(eval_id: int) -> bool:
     with get_connection() as conn:
         cur = conn.execute("DELETE FROM job_evaluations WHERE id = ?", (eval_id,))
     return cur.rowcount > 0
+
+
+# --- Chat Messages ---
+
+
+def list_chat_messages(limit: int = 60) -> list[dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM chat_messages ORDER BY id ASC LIMIT ?", (limit,)
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def add_chat_message(role: str, content: str) -> dict[str, Any]:
+    now = now_iso()
+    with get_connection() as conn:
+        cur = conn.execute(
+            "INSERT INTO chat_messages (role, content, created_at) VALUES (?, ?, ?)",
+            (role, content, now),
+        )
+        row = conn.execute("SELECT * FROM chat_messages WHERE id = ?", (cur.lastrowid,)).fetchone()
+    return dict(row)
+
+
+def clear_chat_messages() -> None:
+    with get_connection() as conn:
+        conn.execute("DELETE FROM chat_messages")

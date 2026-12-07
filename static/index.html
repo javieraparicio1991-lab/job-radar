@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Job Radar</title>
-  <link rel="icon" type="image/svg+xml" href="/static/radar.svg" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="icon" type="image/svg+xml" href="/static/radar.svg?v=5" />
+  <link rel="stylesheet" href="/static/styles.css?v=5" />
 </head>
 <body>
   <header class="topbar">
@@ -76,6 +76,9 @@
             <span data-i18n="tab_apps">Candidaturas</span>
             <span id="badge-apps" class="tab-count">0</span>
           </button>
+          <button class="tab" data-tab="chat">
+            <span data-i18n="tab_chat">Chat Agente</span>
+          </button>
           <button class="tab" data-tab="evaluate">
             <span data-i18n="tab_eval">Evaluar oferta</span>
             <span id="badge-evals" class="tab-count">0</span>
@@ -120,7 +123,33 @@
           <div id="applications-list" class="row-list"></div>
         </section>
 
-        <!-- TAB 2: EVALUAR OFERTA -->
+        <!-- TAB 2: CHAT AGENTE -->
+        <section id="panel-chat" class="tab-panel">
+          <div class="chat-shell">
+            <div class="chat-topbar">
+              <div>
+                <strong data-i18n="chat_title">Chat con tu Agente</strong>
+                <span id="chat-engine-badge" class="tag status-pendiente" style="margin-left:0.45rem">Gemini</span>
+              </div>
+              <button id="btn-clear-chat" class="btn btn-ghost btn-sm" data-i18n="clear_chat">Limpiar chat</button>
+            </div>
+
+            <div class="chat-starters">
+              <button type="button" class="starter-chip" data-starter="Revisa mis candidaturas actuales y dime qué seguimiento prioritario debería hacer esta semana.">¿Qué seguimiento hago hoy?</button>
+              <button type="button" class="starter-chip" data-starter="Analiza mis CVs subidos y mi perfil con total honestidad: ¿qué puntos débiles ves y qué mejoras harías?">Revisa mis CVs (sin adornos)</button>
+              <button type="button" class="starter-chip" data-starter="Hazme 3 preguntas proactivas para afinar mejor mi búsqueda en los 3 niveles (Ambicioso, Intermedio y Puente).">Hazme preguntas proactivas</button>
+            </div>
+
+            <div id="chat-messages" class="chat-messages"></div>
+
+            <form id="form-chat" class="chat-input-row">
+              <input id="chat-input" type="text" required placeholder="Pregúntale a tu agente sobre ofertas, CVs, seguimiento o encaje..." />
+              <button id="btn-send-chat" type="submit" class="btn btn-primary btn-sm" data-i18n="send">Enviar</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- TAB 3: EVALUAR OFERTA -->
         <section id="panel-evaluate" class="tab-panel">
           <div class="eval-box">
             <div class="section-head" style="margin-bottom:0.6rem">
@@ -236,6 +265,27 @@
             </div>
             <div class="form-grid" style="margin-top:0.4rem">
               <label>
+                Motor de IA (para Chat y Evaluador)
+                <select id="cfg-provider">
+                  <option value="gemini">Gemini API (capa gratuita en AI Studio)</option>
+                  <option value="claude">Claude API (Anthropic)</option>
+                  <option value="ollama">Ollama (100% local en tu PC)</option>
+                </select>
+              </label>
+              <label>
+                Modelo
+                <input id="cfg-model" placeholder="gemini-2.5-flash / claude-3-5-sonnet-latest / llama3.1" />
+              </label>
+              <label>
+                API Key (solo local, nunca se sube a GitHub)
+                <input id="cfg-apikey" type="password" placeholder="Pega tu clave aquí (ej. AIza...)" />
+                <span id="cfg-key-status" class="muted small"></span>
+              </label>
+              <label>
+                URL Ollama (si usas Ollama)
+                <input id="cfg-ollama-url" placeholder="http://127.0.0.1:11434" />
+              </label>
+              <label>
                 Frecuencia de revisión
                 <select id="cfg-frequency">
                   <option value="every_6h">Cada 6 horas</option>
@@ -252,6 +302,11 @@
                 </select>
               </label>
             </div>
+            <p class="muted small" style="margin:0.2rem 0 0.5rem">
+              ¿No tienes API Key? Consigue una gratuita de Gemini en
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>
+              y pégala arriba.
+            </p>
             <div class="checks-row">
               <label class="check-inline"><input id="cfg-gmail" type="checkbox" checked /> Revisar Gmail (respuestas y descartes)</label>
               <label class="check-inline"><input id="cfg-platforms" type="checkbox" checked /> Rastrear plataformas de empleo</label>
@@ -459,6 +514,6 @@
     </form>
   </dialog>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=5"></script>
 </body>
 </html>

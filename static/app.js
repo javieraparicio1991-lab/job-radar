@@ -11,7 +11,11 @@ const I18N = {
     tier_2: "Nivel 2 · Intermedio",
     tier_3: "Nivel 3 · Puente",
     tab_apps: "Candidaturas",
+    tab_chat: "Chat Agente",
     tab_eval: "Evaluar oferta",
+    chat_title: "Chat con tu Agente",
+    clear_chat: "Limpiar chat",
+    send: "Enviar",
     tab_recs: "Recomendaciones",
     tab_archived: "Descartadas",
     tab_profile: "Perfil & CVs",
@@ -105,7 +109,11 @@ const I18N = {
     tier_2: "Tier 2 · Target",
     tier_3: "Tier 3 · Bridge",
     tab_apps: "Applications",
+    tab_chat: "Agent Chat",
     tab_eval: "Evaluate job",
+    chat_title: "Chat with your Agent",
+    clear_chat: "Clear chat",
+    send: "Send",
     tab_recs: "Recommendations",
     tab_archived: "Archived",
     tab_profile: "Profile & CVs",
@@ -197,6 +205,7 @@ let allRecs = [];
 let allProfiles = [];
 let allEvals = [];
 let allCvs = [];
+let chatHistory = [];
 let userProfile = null;
 let agentConfig = null;
 let lastStats = null;
@@ -266,7 +275,7 @@ async function api(path, options = {}) {
 }
 
 async function loadAll() {
-  const [stats, apps, recs, profiles, evals, cvs, prof, cfg] = await Promise.all([
+  const [stats, apps, recs, profiles, evals, cvs, prof, cfg, chat] = await Promise.all([
     api("/api/stats"),
     api("/api/opportunities?view=applications"),
     api("/api/opportunities?view=recommendations"),
@@ -275,6 +284,7 @@ async function loadAll() {
     api("/api/cvs"),
     api("/api/profile"),
     api("/api/agent-config"),
+    api("/api/chat"),
   ]);
 
   lastStats = stats;
@@ -285,6 +295,7 @@ async function loadAll() {
   allCvs = cvs;
   userProfile = prof;
   agentConfig = cfg;
+  chatHistory = chat;
 
   renderEverything();
 }
@@ -304,6 +315,7 @@ function renderEverything() {
   document.getElementById("badge-profiles").textContent = allProfiles.length;
 
   renderApplications();
+  renderChat();
   renderEvaluations();
   renderRecommendations();
   renderArchived();
@@ -922,6 +934,7 @@ function renderEvaluations() {
             </div>
             <div class="row-right">
               ${chanceTag}
+              <button class="btn btn-primary btn-sm" onclick="runEvalAi(${ev.id}, this)">⚡ ${lang === "es" ? "Evaluar con IA" : "Evaluate with AI"}</button>
               <button class="btn btn-ghost btn-sm" onclick="copyEvalPromptById(${ev.id})">${lang === "es" ? "Copiar prompt" : "Copy prompt"}</button>
               <button class="btn btn-danger btn-sm" onclick="removeEval(${ev.id})">${t("delete")}</button>
             </div>
@@ -947,6 +960,20 @@ window.removeEval = async (id) => {
   if (!confirm(t("confirm_delete"))) return;
   await api(`/api/evaluations/${id}`, { method: "DELETE" });
   await loadAll();
+};
+
+window.runEvalAi = async (id, btnEl) => {
+  const orig = btnEl.textContent;
+  btnEl.disabled = true;
+  btnEl.textContent = lang === "es" ? "Evaluando..." : "Evaluating...";
+  try {
+    await api(`/api/evaluations/${id}/run`, { method: "POST" });
+    await loadAll();
+  } catch (err) {
+    alert(err.message);
+    btnEl.disabled = false;
+    btnEl.textContent = orig;
+  }
 };
 
 document.getElementById("form-eval").addEventListener("submit", async (e) => {
@@ -1079,28 +1106,105 @@ document.getElementById("btn-save-profile-md").addEventListener("click", async (
 /* --- CONFIGURACIÓN DEL AGENTE --- */
 function renderAgentConfig() {
   if (!agentConfig) return;
+  document.getElementById("cfg-provider").value = agentConfig.llm_provider || "gemini";
+  document.getElementById("cfg-model").value = agentConfig.llm_model || "gemini-2.5-flash";
+  document.getElementById("cfg-ollama-url").value = agentConfig.ollama_url || "http://127.0.0.1:11434";
+  document.getElementById("cfg-key-status").textContent = agentConfig.has_api_key
+    ? (lang === "es" ? "✓ API Key guardada en local" : "✓ API Key saved locally")
+    : (lang === "es" ? "Sin API Key configurada todavía" : "No API Key configured yet");
   document.getElementById("cfg-frequency").value = agentConfig.frequency || "daily";
   document.getElementById("cfg-honesty").value = agentConfig.honesty_mode || "brutal_honest";
   document.getElementById("cfg-gmail").checked = Boolean(agentConfig.check_gmail);
   document.getElementById("cfg-platforms").checked = Boolean(agentConfig.check_platforms);
   document.getElementById("cfg-proactive").checked = Boolean(agentConfig.proactive_questions);
   document.getElementById("cfg-rules").value = agentConfig.custom_rules || "";
+
+  const badge = document.getElementById("chat-engine-badge");
+  if (badge) {
+    const prov = (agentConfig.llm_provider || "gemini").toUpperCase();
+    const ok = agentConfig.llm_provider === "ollama" || agentConfig.has_api_key;
+    badge.className = `tag ${ok ? "flag-fiable" : "flag-precaucion"}`;
+    badge.textContent = ok ? `${prov} · Listo` : `${prov} · Falta API Key`;
+  }
 }
 
 document.getElementById("btn-save-agent-cfg").addEventListener("click", async () => {
+  const payload = {
+    llm_provider: document.getElementById("cfg-provider").value,
+    llm_model: document.getElementById("cfg-model").value,
+    ollama_url: document.getElementById("cfg-ollama-url").value,
+    frequency: document.getElementById("cfg-frequency").value,
+    honesty_mode: document.getElementById("cfg-honesty").value,
+    check_gmail: document.getElementById("cfg-gmail").checked,
+    check_platforms: document.getElementById("cfg-platforms").checked,
+    proactive_questions: document.getElementById("cfg-proactive").checked,
+    custom_rules: document.getElementById("cfg-rules").value,
+  };
+  const keyVal = document.getElementById("cfg-apikey").value.trim();
+  if (keyVal) payload.llm_api_key = keyVal;
+
   await api("/api/agent-config", {
     method: "PUT",
-    body: JSON.stringify({
-      frequency: document.getElementById("cfg-frequency").value,
-      honesty_mode: document.getElementById("cfg-honesty").value,
-      check_gmail: document.getElementById("cfg-gmail").checked,
-      check_platforms: document.getElementById("cfg-platforms").checked,
-      proactive_questions: document.getElementById("cfg-proactive").checked,
-      custom_rules: document.getElementById("cfg-rules").value,
-    }),
+    body: JSON.stringify(payload),
   });
+  document.getElementById("cfg-apikey").value = "";
   const btn = document.getElementById("btn-save-agent-cfg");
   btn.textContent = lang === "es" ? "Guardado ✓" : "Saved ✓";
   setTimeout(() => (btn.textContent = t("save_changes")), 1500);
+  await loadAll();
+});
+
+/* --- CHAT AGENTE --- */
+function renderChat() {
+  const el = document.getElementById("chat-messages");
+  if (!el) return;
+  if (!chatHistory.length) {
+    el.innerHTML = `<div class="empty">${
+      lang === "es"
+        ? "Escribe aquí para hablar con tu agente. Conoce tu perfil, tu PDF de LinkedIn, tus CVs y tus candidaturas actuales."
+        : "Write here to chat with your agent. It knows your profile, LinkedIn PDF, CVs, and active applications."
+    }</div>`;
+    return;
+  }
+  el.innerHTML = chatHistory
+    .map((m) => `<div class="chat-bubble ${esc(m.role)}">${esc(m.content)}</div>`)
+    .join("");
+  el.scrollTop = el.scrollHeight;
+}
+
+async function sendChatMessage(text) {
+  const msg = text.trim();
+  if (!msg) return;
+  const btn = document.getElementById("btn-send-chat");
+  const input = document.getElementById("chat-input");
+  btn.disabled = true;
+  btn.textContent = "...";
+  chatHistory.push({ role: "user", content: msg });
+  renderChat();
+  input.value = "";
+  try {
+    await api("/api/chat", { method: "POST", body: JSON.stringify({ message: msg }) });
+    await loadAll();
+  } catch (err) {
+    chatHistory.push({ role: "assistant", content: "⚠ " + err.message });
+    renderChat();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = t("send");
+  }
+}
+
+document.getElementById("form-chat").addEventListener("submit", (e) => {
+  e.preventDefault();
+  sendChatMessage(document.getElementById("chat-input").value);
+});
+
+document.querySelectorAll("[data-starter]").forEach((chip) => {
+  chip.addEventListener("click", () => sendChatMessage(chip.dataset.starter));
+});
+
+document.getElementById("btn-clear-chat").addEventListener("click", async () => {
+  if (!confirm(lang === "es" ? "¿Limpiar el historial del chat?" : "Clear chat history?")) return;
+  await api("/api/chat", { method: "DELETE" });
   await loadAll();
 });
