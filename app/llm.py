@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from pathlib import Path
@@ -101,7 +102,7 @@ async def call_llm(messages: list[dict[str, str]], system_prompt: str | None = N
                 "Falta configurar tu API Key de Gemini en la pestaña 'Agente & Rastreo' "
                 "(puedes conseguir una gratis en https://aistudio.google.com/apikey)."
             )
-        model_name = model or "gemini-2.5-flash"
+        model_name = model or "gemini-3.5-flash-lite"
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
         contents = [
             {
@@ -116,7 +117,14 @@ async def call_llm(messages: list[dict[str, str]], system_prompt: str | None = N
             "generationConfig": {"temperature": 0.4},
         }
         async with httpx.AsyncClient(timeout=60.0) as client:
-            resp = await client.post(url, params={"key": api_key}, json=payload)
+            resp = None
+            for attempt in range(3):
+                resp = await client.post(url, params={"key": api_key}, json=payload)
+                if resp.status_code != 503:
+                    break
+                if attempt < 2:
+                    await asyncio.sleep(1.5 * (attempt + 1))
+            assert resp is not None
             if resp.status_code >= 400:
                 raise ValueError(f"Error Gemini ({resp.status_code}): {resp.text[:300]}")
             data = resp.json()

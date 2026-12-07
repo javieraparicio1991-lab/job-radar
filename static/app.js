@@ -1107,7 +1107,7 @@ document.getElementById("btn-save-profile-md").addEventListener("click", async (
 function renderAgentConfig() {
   if (!agentConfig) return;
   document.getElementById("cfg-provider").value = agentConfig.llm_provider || "gemini";
-  document.getElementById("cfg-model").value = agentConfig.llm_model || "gemini-2.5-flash";
+  document.getElementById("cfg-model").value = agentConfig.llm_model || "gemini-3.5-flash-lite";
   document.getElementById("cfg-ollama-url").value = agentConfig.ollama_url || "http://127.0.0.1:11434";
   document.getElementById("cfg-key-status").textContent = agentConfig.has_api_key
     ? (lang === "es" ? "✓ API Key guardada en local" : "✓ API Key saved locally")
