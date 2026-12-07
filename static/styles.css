@@ -663,3 +663,89 @@ input:focus, select:focus, textarea:focus {
   gap: 0.5rem;
   margin-top: 1rem;
 }
+
+/* SUB-CARDS, EVALUADOR, PERFIL & CVs, CONFIG AGENTE */
+.sub-card, .eval-box {
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  padding: 0.95rem 1.05rem;
+}
+
+.eval-form { display: flex; flex-direction: column; gap: 0.6rem; }
+.eval-meta-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.5rem;
+}
+.eval-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+.eval-card {
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+  background: var(--card);
+}
+.eval-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.eval-verdict {
+  margin-top: 0.65rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 8px;
+  background: var(--surface);
+  border-left: 3px solid var(--primary);
+  font-size: 0.85rem;
+}
+.eval-gaps {
+  margin-top: 0.5rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  background: var(--amber-bg);
+  color: #78350f;
+  font-size: 0.83rem;
+}
+.eval-cv-tip {
+  margin-top: 0.5rem;
+  font-size: 0.82rem;
+  color: var(--text-2);
+}
+
+.inline-upload {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.cv-upload-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1.2fr 78px 1.2fr;
+  gap: 0.5rem;
+  align-items: center;
+}
+.cv-upload-grid .full-span { grid-column: 1 / -1; }
+@media (max-width: 720px) {
+  .cv-upload-grid { grid-template-columns: 1fr; }
+}
+
+.checks-row {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 0.65rem 0;
+}
+.check-inline {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.83rem;
+  color: var(--text);
+  cursor: pointer;
+}
+.check-inline input[type="checkbox"] { width: auto; margin: 0; }

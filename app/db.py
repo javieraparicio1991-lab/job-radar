@@ -85,6 +85,56 @@ def init_db() -> None:
                 last_run_at TEXT DEFAULT '',
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS agent_config (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                frequency TEXT NOT NULL DEFAULT 'daily',
+                check_gmail INTEGER NOT NULL DEFAULT 1,
+                check_platforms INTEGER NOT NULL DEFAULT 1,
+                honesty_mode TEXT NOT NULL DEFAULT 'brutal_honest',
+                proactive_questions INTEGER NOT NULL DEFAULT 1,
+                custom_rules TEXT DEFAULT '',
+                last_gmail_sync TEXT DEFAULT '',
+                last_radar_sync TEXT DEFAULT '',
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS user_profile (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                linkedin_filename TEXT DEFAULT '',
+                linkedin_text TEXT DEFAULT '',
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS cv_library (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                role_focus TEXT DEFAULT '',
+                language TEXT DEFAULT 'EN',
+                filename TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                extracted_text TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS job_evaluations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT DEFAULT '',
+                company TEXT DEFAULT '',
+                url TEXT DEFAULT '',
+                raw_description TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pendiente_ia',
+                realistic_chance TEXT DEFAULT '',
+                fit_diagnosis TEXT DEFAULT '',
+                company_flag TEXT DEFAULT '',
+                honest_verdict TEXT DEFAULT '',
+                gaps_and_risks TEXT DEFAULT '',
+                recommended_cv TEXT DEFAULT '',
+                cv_tweaks TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
 
@@ -371,4 +421,205 @@ def update_search_profile(profile_id: int, updates: dict[str, Any]) -> dict[str,
 def delete_search_profile(profile_id: int) -> bool:
     with get_connection() as conn:
         cur = conn.execute("DELETE FROM search_profiles WHERE id = ?", (profile_id,))
+    return cur.rowcount > 0
+
+
+# --- Agent Config (frecuencia, Gmail, plataformas, honestidad) ---
+
+
+def get_agent_config() -> dict[str, Any]:
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM agent_config WHERE id = 1").fetchone()
+        if row:
+            return dict(row)
+        now = now_iso()
+        conn.execute(
+            """
+            INSERT INTO agent_config (
+                id, frequency, check_gmail, check_platforms, honesty_mode,
+                proactive_questions, custom_rules, updated_at
+            ) VALUES (1, 'daily', 1, 1, 'brutal_honest', 1, '', ?)
+            """,
+            (now,),
+        )
+        row = conn.execute("SELECT * FROM agent_config WHERE id = 1").fetchone()
+        return dict(row)
+
+
+def update_agent_config(updates: dict[str, Any]) -> dict[str, Any]:
+    get_agent_config()
+    allowed = {
+        "frequency",
+        "check_gmail",
+        "check_platforms",
+        "honesty_mode",
+        "proactive_questions",
+        "custom_rules",
+        "last_gmail_sync",
+        "last_radar_sync",
+    }
+    fields: list[str] = []
+    values: list[Any] = []
+    for k, v in updates.items():
+        if k not in allowed or v is None:
+            continue
+        if k in ("check_gmail", "check_platforms", "proactive_questions"):
+            v = 1 if v else 0
+        fields.append(f"{k} = ?")
+        values.append(v)
+    if fields:
+        fields.append("updated_at = ?")
+        values.append(now_iso())
+        with get_connection() as conn:
+            conn.execute(f"UPDATE agent_config SET {', '.join(fields)} WHERE id = 1", values)
+    return get_agent_config()
+
+
+# --- User Profile (LinkedIn PDF + mi_perfil.md) ---
+
+
+def get_user_profile() -> dict[str, Any]:
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM user_profile WHERE id = 1").fetchone()
+        if row:
+            return dict(row)
+        now = now_iso()
+        conn.execute(
+            "INSERT INTO user_profile (id, linkedin_filename, linkedin_text, updated_at) VALUES (1, '', '', ?)",
+            (now,),
+        )
+        row = conn.execute("SELECT * FROM user_profile WHERE id = 1").fetchone()
+        return dict(row)
+
+
+def save_linkedin_profile(filename: str, extracted_text: str) -> dict[str, Any]:
+    get_user_profile()
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE user_profile SET linkedin_filename = ?, linkedin_text = ?, updated_at = ? WHERE id = 1",
+            (filename, extracted_text, now_iso()),
+        )
+    return get_user_profile()
+
+
+# --- CV Library ---
+
+
+def list_cvs() -> list[dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM cv_library ORDER BY created_at DESC, id DESC").fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_cv(cv_id: int) -> dict[str, Any] | None:
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM cv_library WHERE id = ?", (cv_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def create_cv(data: dict[str, Any]) -> dict[str, Any]:
+    now = now_iso()
+    with get_connection() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO cv_library (name, role_focus, language, filename, file_path, extracted_text, notes, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                data["name"].strip(),
+                (data.get("role_focus") or "").strip(),
+                (data.get("language") or "EN").strip().upper(),
+                data["filename"],
+                data["file_path"],
+                (data.get("extracted_text") or "").strip(),
+                (data.get("notes") or "").strip(),
+                now,
+            ),
+        )
+        cv_id = cur.lastrowid
+    return get_cv(cv_id)  # type: ignore[return-value]
+
+
+def delete_cv(cv_id: int) -> dict[str, Any] | None:
+    existing = get_cv(cv_id)
+    if not existing:
+        return None
+    with get_connection() as conn:
+        conn.execute("DELETE FROM cv_library WHERE id = ?", (cv_id,))
+    return existing
+
+
+# --- Job Evaluations (Recuadro de evaluación honesta) ---
+
+
+def list_evaluations() -> list[dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM job_evaluations ORDER BY id DESC").fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_evaluation(eval_id: int) -> dict[str, Any] | None:
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM job_evaluations WHERE id = ?", (eval_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def create_evaluation(data: dict[str, Any]) -> dict[str, Any]:
+    now = now_iso()
+    with get_connection() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO job_evaluations (
+                title, company, url, raw_description, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'pendiente_ia', ?, ?)
+            """,
+            (
+                (data.get("title") or "").strip(),
+                (data.get("company") or "").strip(),
+                (data.get("url") or "").strip(),
+                data["raw_description"].strip(),
+                now,
+                now,
+            ),
+        )
+        eval_id = cur.lastrowid
+    return get_evaluation(eval_id)  # type: ignore[return-value]
+
+
+def update_evaluation(eval_id: int, updates: dict[str, Any]) -> dict[str, Any] | None:
+    if not get_evaluation(eval_id):
+        return None
+    allowed = {
+        "title",
+        "company",
+        "url",
+        "status",
+        "realistic_chance",
+        "fit_diagnosis",
+        "company_flag",
+        "honest_verdict",
+        "gaps_and_risks",
+        "recommended_cv",
+        "cv_tweaks",
+    }
+    fields: list[str] = []
+    values: list[Any] = []
+    for k, v in updates.items():
+        if k not in allowed or v is None:
+            continue
+        fields.append(f"{k} = ?")
+        values.append(v)
+    if not fields:
+        return get_evaluation(eval_id)
+    fields.append("updated_at = ?")
+    values.append(now_iso())
+    values.append(eval_id)
+    with get_connection() as conn:
+        conn.execute(f"UPDATE job_evaluations SET {', '.join(fields)} WHERE id = ?", values)
+    return get_evaluation(eval_id)
+
+
+def delete_evaluation(eval_id: int) -> bool:
+    with get_connection() as conn:
+        cur = conn.execute("DELETE FROM job_evaluations WHERE id = ?", (eval_id,))
     return cur.rowcount > 0

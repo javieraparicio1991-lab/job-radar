@@ -11,9 +11,26 @@ const I18N = {
     tier_2: "Nivel 2 · Intermedio",
     tier_3: "Nivel 3 · Puente",
     tab_apps: "Candidaturas",
+    tab_eval: "Evaluar oferta",
     tab_recs: "Recomendaciones",
     tab_archived: "Descartadas",
-    tab_radar: "Rastreo",
+    tab_profile: "Perfil & CVs",
+    tab_radar: "Agente & Rastreo",
+    eval_title: "Evaluador honesto de ofertas",
+    eval_sub: "Pega la descripción completa de una oferta para analizar si encajas de verdad (sin adornos), qué te falta y qué CV usar.",
+    eval_save_btn: "Guardar para evaluar",
+    eval_copy_btn: "Copiar prompt honesto para Gemini / Claude",
+    linkedin_title: "Perfil de LinkedIn (PDF)",
+    linkedin_sub: "Sube el PDF exportado desde tu LinkedIn (Más → Guardar en PDF) para que el agente conozca toda tu trayectoria.",
+    upload_pdf: "Subir PDF de LinkedIn",
+    cv_lib_title: "Librería de CVs (variantes)",
+    cv_lib_sub: "Guarda tus distintas versiones de CV (PDF, TXT o MD) para que el agente elija la mejor o sugiera retoques por oferta.",
+    upload_cv: "+ Añadir CV a la librería",
+    md_profile_title: "Resumen y objetivos (mi_perfil.md)",
+    md_profile_sub: "Editable en cualquier momento; es privado y nunca se sube a GitHub.",
+    agent_cfg_title: "Configuración del agente proactivo",
+    agent_cfg_sub: "Define cada cuánto revisar Gmail y plataformas, y el nivel de honestidad al evaluarte.",
+    save_changes: "Guardar",
     radar_title: "Perfiles de rastreo",
     radar_sub: "Palabras clave, países y plataformas para que tu agente revise ofertas cada día.",
     new_profile: "+ Nuevo perfil",
@@ -88,9 +105,26 @@ const I18N = {
     tier_2: "Tier 2 · Target",
     tier_3: "Tier 3 · Bridge",
     tab_apps: "Applications",
+    tab_eval: "Evaluate job",
     tab_recs: "Recommendations",
     tab_archived: "Archived",
-    tab_radar: "Search Radar",
+    tab_profile: "Profile & CVs",
+    tab_radar: "Agent & Radar",
+    eval_title: "Honest job fit evaluator",
+    eval_sub: "Paste a full job description to get a realistic, no-fluff verdict on your odds, gaps, and which CV variant to use.",
+    eval_save_btn: "Save for evaluation",
+    eval_copy_btn: "Copy honest prompt for Gemini / Claude",
+    linkedin_title: "LinkedIn Profile (PDF)",
+    linkedin_sub: "Upload your LinkedIn PDF export (More → Save to PDF) so the agent understands your full background.",
+    upload_pdf: "Upload LinkedIn PDF",
+    cv_lib_title: "CV Library (variants)",
+    cv_lib_sub: "Store multiple CV versions (PDF, TXT, or MD) so the agent picks the best fit or suggests tailored edits.",
+    upload_cv: "+ Add CV to library",
+    md_profile_title: "Summary & goals (mi_perfil.md)",
+    md_profile_sub: "Editable anytime; stays local and is never pushed to GitHub.",
+    agent_cfg_title: "Proactive agent settings",
+    agent_cfg_sub: "Configure check frequency for Gmail & job boards, plus strict honesty mode.",
+    save_changes: "Save",
     radar_title: "Search Profiles",
     radar_sub: "Keywords, target countries, and platforms for your AI agent to scan daily.",
     new_profile: "+ New profile",
@@ -161,6 +195,10 @@ let lang = localStorage.getItem("job_radar_lang") || "es";
 let allApps = [];
 let allRecs = [];
 let allProfiles = [];
+let allEvals = [];
+let allCvs = [];
+let userProfile = null;
+let agentConfig = null;
 let lastStats = null;
 let currentDrawerId = null;
 
@@ -228,17 +266,25 @@ async function api(path, options = {}) {
 }
 
 async function loadAll() {
-  const [stats, apps, recs, profiles] = await Promise.all([
+  const [stats, apps, recs, profiles, evals, cvs, prof, cfg] = await Promise.all([
     api("/api/stats"),
     api("/api/opportunities?view=applications"),
     api("/api/opportunities?view=recommendations"),
     api("/api/search-profiles"),
+    api("/api/evaluations"),
+    api("/api/cvs"),
+    api("/api/profile"),
+    api("/api/agent-config"),
   ]);
 
   lastStats = stats;
   allApps = apps;
   allRecs = recs;
   allProfiles = profiles;
+  allEvals = evals;
+  allCvs = cvs;
+  userProfile = prof;
+  agentConfig = cfg;
 
   renderEverything();
 }
@@ -251,13 +297,18 @@ function renderEverything() {
   const archivedApps = allApps.filter((a) => ARCHIVED_STATUSES.has(a.status));
 
   document.getElementById("badge-apps").textContent = activeApps.length;
+  document.getElementById("badge-evals").textContent = allEvals.length;
   document.getElementById("badge-recs").textContent = allRecs.length;
   document.getElementById("badge-archived").textContent = archivedApps.length;
+  document.getElementById("badge-cvs").textContent = allCvs.length;
   document.getElementById("badge-profiles").textContent = allProfiles.length;
 
   renderApplications();
+  renderEvaluations();
   renderRecommendations();
   renderArchived();
+  renderProfileAndCvs();
+  renderAgentConfig();
   renderProfiles();
 
   if (currentDrawerId) {
@@ -827,3 +878,229 @@ document.querySelectorAll(".tab").forEach((btn) => {
 });
 
 loadAll().catch(console.error);
+
+/* --- EVALUADOR HONESTO --- */
+function buildHonestEvalPrompt(company, title, desc) {
+  const cvNames = allCvs.map((c) => `- ${c.name} (${c.role_focus || "general"}, ${c.language})`).join("\n");
+  return `Actúa como un recruiter técnico y mentor brutalmente honesto. NO me animes irracionalmente ni suavices los problemas.
+Lee mi perfil local (mi_perfil.md + PDF de LinkedIn si está cargado) y mi librería de CVs en Job Radar.
+CVs disponibles:
+${cvNames || "- (Ninguno subido aún)"}
+
+Oferta a evaluar:
+- Empresa: ${company || "(extraer del texto)"}
+- Puesto: ${title || "(extraer del texto)"}
+- Descripción:
+${desc}
+
+Devuélveme un análisis honesto y directo (y guárdalo con guardar_veredicto_evaluacion si usas MCP):
+1. Probabilidad realista de conseguir entrevista (Alta / Media / Baja / Muy baja) y por qué.
+2. Qué encaja de verdad de mi perfil.
+3. Qué me falta, posibles filtros ATS que me descartarían o si estoy sobrecualificado.
+4. Si ves señales de empresa fantasma o red flags.
+5. Qué CV de mi librería debería usar y qué 3 cambios concretos hacerle para esta oferta.`;
+}
+
+function renderEvaluations() {
+  const el = document.getElementById("evaluations-list");
+  if (!allEvals.length) {
+    el.innerHTML = `<div class="empty">${lang === "es" ? "Aún no has pegado ninguna oferta para evaluar." : "No job descriptions pasted yet."}</div>`;
+    return;
+  }
+  el.innerHTML = allEvals
+    .map((ev) => {
+      const pending = ev.status === "pendiente_ia";
+      const chanceTag = ev.realistic_chance
+        ? `<span class="tag ${ev.realistic_chance === "alta" ? "flag-fiable" : ev.realistic_chance === "media" ? "tier-intermedio" : "flag-fantasma"}">Probabilidad: ${esc(ev.realistic_chance)}</span>`
+        : `<span class="tag status-pendiente">${lang === "es" ? "Pendiente de evaluación IA" : "Pending AI review"}</span>`;
+      return `
+        <div class="eval-card">
+          <div class="eval-card-head">
+            <div>
+              <div class="row-company">${esc(ev.company || (lang === "es" ? "Empresa sin indicar" : "Company TBD"))}</div>
+              <div class="row-title">${esc(ev.title || (lang === "es" ? "Oferta pegada" : "Pasted job description"))}</div>
+            </div>
+            <div class="row-right">
+              ${chanceTag}
+              <button class="btn btn-ghost btn-sm" onclick="copyEvalPromptById(${ev.id})">${lang === "es" ? "Copiar prompt" : "Copy prompt"}</button>
+              <button class="btn btn-danger btn-sm" onclick="removeEval(${ev.id})">${t("delete")}</button>
+            </div>
+          </div>
+          ${ev.honest_verdict ? `<div class="eval-verdict"><strong>Veredicto honesto:</strong> ${esc(ev.honest_verdict)}</div>` : ""}
+          ${ev.gaps_and_risks ? `<div class="eval-gaps"><strong>Huecos / Riesgos:</strong> ${esc(ev.gaps_and_risks)}</div>` : ""}
+          ${ev.recommended_cv || ev.cv_tweaks ? `<div class="eval-cv-tip"><strong>CV recomendado:</strong> ${esc(ev.recommended_cv || "—")} ${ev.cv_tweaks ? "· " + esc(ev.cv_tweaks) : ""}</div>` : ""}
+          ${pending ? `<div class="row-sub" style="margin-top:0.45rem">${esc(ev.raw_description.slice(0, 220))}${ev.raw_description.length > 220 ? "..." : ""}</div>` : ""}
+        </div>
+      `;
+    })
+    .join("");
+}
+
+window.copyEvalPromptById = async (id) => {
+  const ev = allEvals.find((x) => x.id === id);
+  if (!ev) return;
+  await navigator.clipboard.writeText(buildHonestEvalPrompt(ev.company, ev.title, ev.raw_description));
+  alert(lang === "es" ? "Prompt copiado. Pégalo en Gemini o Claude." : "Prompt copied for Gemini / Claude.");
+};
+
+window.removeEval = async (id) => {
+  if (!confirm(t("confirm_delete"))) return;
+  await api(`/api/evaluations/${id}`, { method: "DELETE" });
+  await loadAll();
+};
+
+document.getElementById("form-eval").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await api("/api/evaluations", {
+    method: "POST",
+    body: JSON.stringify({
+      company: document.getElementById("eval-company").value,
+      title: document.getElementById("eval-title").value,
+      url: document.getElementById("eval-url").value,
+      raw_description: document.getElementById("eval-desc").value,
+    }),
+  });
+  document.getElementById("form-eval").reset();
+  await loadAll();
+});
+
+document.getElementById("btn-copy-eval-prompt").addEventListener("click", async () => {
+  const desc = document.getElementById("eval-desc").value.trim();
+  if (!desc) {
+    alert(lang === "es" ? "Pega primero la descripción de la oferta." : "Paste a job description first.");
+    return;
+  }
+  const prompt = buildHonestEvalPrompt(
+    document.getElementById("eval-company").value,
+    document.getElementById("eval-title").value,
+    desc
+  );
+  await navigator.clipboard.writeText(prompt);
+  const btn = document.getElementById("btn-copy-eval-prompt");
+  const orig = btn.textContent;
+  btn.textContent = t("copied");
+  setTimeout(() => (btn.textContent = orig), 1500);
+});
+
+/* --- PERFIL LINKEDIN & LIBRERÍA DE CVs --- */
+function renderProfileAndCvs() {
+  if (userProfile) {
+    const badge = document.getElementById("linkedin-status");
+    if (userProfile.linkedin_filename) {
+      badge.className = "tag flag-fiable";
+      badge.textContent = `${userProfile.linkedin_filename} (${userProfile.linkedin_chars} chars)`;
+    } else {
+      badge.className = "tag status-pendiente";
+      badge.textContent = lang === "es" ? "Sin subir" : "Not uploaded";
+    }
+    const ed = document.getElementById("profile-md-editor");
+    if (document.activeElement !== ed) ed.value = userProfile.markdown || "";
+  }
+
+  const list = document.getElementById("cvs-list");
+  if (!allCvs.length) {
+    list.innerHTML = `<div class="empty">${lang === "es" ? "Sube tus variantes de CV (ej. Python/Crawling, OSINT, Data) para construir tu librería." : "Upload your CV variants to build your library."}</div>`;
+    return;
+  }
+  list.innerHTML = allCvs
+    .map(
+      (cv) => `
+    <div class="row-item" style="cursor:default">
+      <div class="row-main">
+        <div class="row-company" style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap">
+          ${esc(cv.name)}
+          <span class="tag tier-intermedio">${esc(cv.language)}</span>
+          ${cv.role_focus ? `<span class="tag status-pendiente">${esc(cv.role_focus)}</span>` : ""}
+        </div>
+        <div class="row-sub">${esc(cv.filename)} · ${cv.chars} chars ${cv.notes ? "· " + esc(cv.notes) : ""}</div>
+      </div>
+      <div class="row-right">
+        <a class="btn btn-ghost btn-sm" href="/api/cvs/${cv.id}/download">Descargar</a>
+        <button class="btn btn-danger btn-sm" onclick="removeCv(${cv.id})">${t("delete")}</button>
+      </div>
+    </div>
+  `
+    )
+    .join("");
+}
+
+document.getElementById("form-linkedin").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fileInput = document.getElementById("linkedin-file");
+  if (!fileInput.files.length) return;
+  const fd = new FormData();
+  fd.append("file", fileInput.files[0]);
+  const res = await fetch("/api/profile/linkedin-pdf", { method: "POST", body: fd });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    alert(err.detail);
+    return;
+  }
+  fileInput.value = "";
+  await loadAll();
+});
+
+document.getElementById("form-cv").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fileInput = document.getElementById("cv-file");
+  if (!fileInput.files.length) return;
+  const fd = new FormData();
+  fd.append("file", fileInput.files[0]);
+  fd.append("name", document.getElementById("cv-name").value);
+  fd.append("role_focus", document.getElementById("cv-focus").value);
+  fd.append("language", document.getElementById("cv-lang").value);
+  fd.append("notes", document.getElementById("cv-notes").value);
+  const res = await fetch("/api/cvs", { method: "POST", body: fd });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    alert(err.detail);
+    return;
+  }
+  document.getElementById("form-cv").reset();
+  await loadAll();
+});
+
+window.removeCv = async (id) => {
+  if (!confirm(t("confirm_delete"))) return;
+  await api(`/api/cvs/${id}`, { method: "DELETE" });
+  await loadAll();
+};
+
+document.getElementById("btn-save-profile-md").addEventListener("click", async () => {
+  await api("/api/profile", {
+    method: "PUT",
+    body: JSON.stringify({ markdown: document.getElementById("profile-md-editor").value }),
+  });
+  const btn = document.getElementById("btn-save-profile-md");
+  btn.textContent = lang === "es" ? "Guardado ✓" : "Saved ✓";
+  setTimeout(() => (btn.textContent = t("save_changes")), 1500);
+});
+
+/* --- CONFIGURACIÓN DEL AGENTE --- */
+function renderAgentConfig() {
+  if (!agentConfig) return;
+  document.getElementById("cfg-frequency").value = agentConfig.frequency || "daily";
+  document.getElementById("cfg-honesty").value = agentConfig.honesty_mode || "brutal_honest";
+  document.getElementById("cfg-gmail").checked = Boolean(agentConfig.check_gmail);
+  document.getElementById("cfg-platforms").checked = Boolean(agentConfig.check_platforms);
+  document.getElementById("cfg-proactive").checked = Boolean(agentConfig.proactive_questions);
+  document.getElementById("cfg-rules").value = agentConfig.custom_rules || "";
+}
+
+document.getElementById("btn-save-agent-cfg").addEventListener("click", async () => {
+  await api("/api/agent-config", {
+    method: "PUT",
+    body: JSON.stringify({
+      frequency: document.getElementById("cfg-frequency").value,
+      honesty_mode: document.getElementById("cfg-honesty").value,
+      check_gmail: document.getElementById("cfg-gmail").checked,
+      check_platforms: document.getElementById("cfg-platforms").checked,
+      proactive_questions: document.getElementById("cfg-proactive").checked,
+      custom_rules: document.getElementById("cfg-rules").value,
+    }),
+  });
+  const btn = document.getElementById("btn-save-agent-cfg");
+  btn.textContent = lang === "es" ? "Guardado ✓" : "Saved ✓";
+  setTimeout(() => (btn.textContent = t("save_changes")), 1500);
+  await loadAll();
+});
