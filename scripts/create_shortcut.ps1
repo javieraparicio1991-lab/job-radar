@@ -44,13 +44,18 @@ if (-not (Test-Path $TargetDir)) {
 }
 
 $ShortcutPath = Join-Path $TargetDir "Job Radar.lnk"
+$IconPath = Join-Path $ProjectDir "static\radar.ico"
 $WshShell = New-Object -ComObject WScript.Shell
 $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
 $Shortcut.TargetPath = $LauncherPath
 $Shortcut.WorkingDirectory = $ProjectDir
 $Shortcut.Description = "Abrir Job Radar (panel local de candidaturas)"
 $Shortcut.WindowStyle = 7  # Minimized console window
-$Shortcut.IconLocation = "$env:SystemRoot\System32\SHELL32.dll,13"
+if (Test-Path $IconPath) {
+    $Shortcut.IconLocation = "$IconPath,0"
+} else {
+    $Shortcut.IconLocation = "$env:SystemRoot\System32\SHELL32.dll,13"
+}
 $Shortcut.Save()
 
 Write-Host "Acceso directo creado correctamente en: $ShortcutPath" -ForegroundColor Green

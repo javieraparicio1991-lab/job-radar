@@ -49,6 +49,17 @@ body {
   flex-wrap: wrap;
 }
 
+.brand-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.brand-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
 .brand h1 {
   margin: 0;
   font-size: 1.15rem;
