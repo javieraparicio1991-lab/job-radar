@@ -148,7 +148,7 @@ def init_db() -> None:
         cols = {r[1] for r in conn.execute("PRAGMA table_info(agent_config)").fetchall()}
         migrations = {
             "llm_provider": "TEXT NOT NULL DEFAULT 'gemini'",
-            "llm_model": "TEXT DEFAULT 'gemini-2.5-flash'",
+            "llm_model": "TEXT DEFAULT 'gemini-3.5-flash-lite'",
             "llm_api_key": "TEXT DEFAULT ''",
             "ollama_url": "TEXT DEFAULT 'http://127.0.0.1:11434'",
         }
