@@ -1155,6 +1155,15 @@ document.getElementById("btn-save-agent-cfg").addEventListener("click", async ()
 });
 
 /* --- CHAT AGENTE --- */
+function renderMarkdownLite(text) {
+  let html = esc(text);
+  html = html.replace(/^###\s+(.+)$/gm, "<h4>$1</h4>");
+  html = html.replace(/^##\s+(.+)$/gm, "<h4>$1</h4>");
+  html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  html = html.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+  return html;
+}
+
 function renderChat() {
   const el = document.getElementById("chat-messages");
   if (!el) return;
@@ -1167,7 +1176,12 @@ function renderChat() {
     return;
   }
   el.innerHTML = chatHistory
-    .map((m) => `<div class="chat-bubble ${esc(m.role)}">${esc(m.content)}</div>`)
+    .map(
+      (m) =>
+        `<div class="chat-bubble ${esc(m.role)}">${
+          m.role === "assistant" ? renderMarkdownLite(m.content) : esc(m.content)
+        }</div>`
+    )
     .join("");
   el.scrollTop = el.scrollHeight;
 }
